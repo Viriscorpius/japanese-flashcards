@@ -87,7 +87,7 @@ export function shuffle<T>(items: T[], random = Math.random): T[] {
 }
 export function cardFace(card: Vocabulary, direction: Settings['studyDirection'], flipped: boolean, showRomaji: boolean) {
   const japanese = (direction === 'JE') !== flipped;
-  return { japanese, text: japanese ? card.japanese : card.english, romaji: japanese && showRomaji ? card.romaji : '' };
+  return { japanese, text: japanese ? card.japanese : card.english, romaji: japanese && flipped && showRomaji ? card.romaji : '' };
 }
 export interface Backup { version: 1; decks: Deck[]; cards: Card[]; settings: Settings[] }
 export function validateBackup(value: unknown): Backup {

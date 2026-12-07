@@ -103,23 +103,31 @@ test('study direction, Romaji, stable random sequence, shortcuts, completion, an
   const card = page.locator('.flashcard');
   await expect(card).toContainText('統計'); await expect(card).not.toContainText('Toukei');
   await page.getByRole('button', { name: 'Romaji OFF' }).click();
-  await expect(card).toContainText('Toukei');
+  await expect(card).toContainText('FRONT'); await expect(card).not.toContainText('Toukei');
   await card.click(); await expect(card).toContainText('Statistics'); await expect(card).not.toContainText('Toukei');
   await page.getByRole('button', { name: 'E → J', exact: true }).click();
   await expect(card).toContainText('FRONT'); await expect(card).toContainText('Statistics');
+  await expect(card).not.toContainText('Toukei');
   await card.click(); await expect(card).toContainText('Toukei');
   await page.getByRole('button', { name: 'Romaji ON' }).click();
   await expect(card).toContainText('BACK'); await expect(card).not.toContainText('Toukei');
+  await page.getByRole('button', { name: 'Romaji OFF' }).click();
+  await expect(card).toContainText('BACK'); await expect(card).toContainText('Toukei');
+  await card.click(); await expect(card).toContainText('FRONT'); await expect(card).not.toContainText('Toukei');
+  await page.getByRole('button', { name: 'Romaji ON' }).click();
   await page.getByRole('button', { name: 'Random', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Random', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await card.focus();
   const words: string[] = [];
   for (let i = 0; i < 3; i++) {
+    await expect(page.locator('.study-heading > span')).toHaveText(`${i + 1} / 3`);
     await expect(card).toContainText('FRONT'); words.push(await page.locator('.card-word').innerText());
     if (i === 0) { await page.keyboard.press('Space'); await expect(card).toContainText('BACK'); await page.keyboard.press('Space'); }
     if (i < 2) await page.keyboard.press('ArrowRight');
   }
   expect(new Set(words).size).toBe(3);
-  await page.keyboard.press('ArrowLeft'); await expect(page.locator('.card-word')).toHaveText(words[1]);
-  await page.keyboard.press('ArrowRight'); await expect(page.locator('.card-word')).toHaveText(words[2]);
+  await page.keyboard.press('ArrowLeft'); await expect(page.locator('.study-heading > span')).toHaveText('2 / 3'); await expect(page.locator('.card-word')).toHaveText(words[1]);
+  await page.keyboard.press('ArrowRight'); await expect(page.locator('.study-heading > span')).toHaveText('3 / 3'); await expect(page.locator('.card-word')).toHaveText(words[2]);
   await page.getByRole('button', { name: 'Finish' }).click();
   await expect(page.getByRole('heading', { name: 'You’ve reached the end.' })).toBeVisible();
   await page.getByRole('button', { name: 'Study again', exact: true }).click();

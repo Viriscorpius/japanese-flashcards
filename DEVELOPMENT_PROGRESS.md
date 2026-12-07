@@ -36,5 +36,12 @@
 - A second production build with `/Flashcards/` as the base path passed. Verified generated HTML asset links, Apple touch icon, manifest start URL, and manifest scope use the repository subpath.
 
 ## Deployment and device status
-- No repository push or public deployment performed.
+- Initial source upload completed, and the user published the app through the manual Pages workflow.
 - Actual iPhone hardware testing has not been performed. Desktop browser mobile viewports are emulation only.
+
+## Answer-only Romaji update
+- Updated study rendering so Romaji is visible only when enabled on Japanese answers (the back in E → J). It is hidden on every front/question side, including the Japanese question in J → E, and remains hidden on English sides.
+- Updated the Settings description, README, and regression assertions for all direction/side/toggle combinations.
+- Browser checks exposed a timing issue in order changes: a pending sequence reset could override a quick keyboard flip. Sequence and direction resets now finish in a layout effect before interaction with the updated view.
+- Validation: 11 Vitest tests, all 10 Edge/WebKit browser checks, TypeScript, and production build passed.
+- Publishing this update to the live app awaits approval under the original deployment requirement.
