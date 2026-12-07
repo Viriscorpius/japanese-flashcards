@@ -44,4 +44,4 @@
 - Updated the Settings description, README, and regression assertions for all direction/side/toggle combinations.
 - Browser checks exposed a timing issue in order changes: a pending sequence reset could override a quick keyboard flip. Sequence and direction resets now finish in a layout effect before interaction with the updated view.
 - Validation: 11 Vitest tests, all 10 Edge/WebKit browser checks, TypeScript, and production build passed.
-- Publishing this update to the live app awaits approval under the original deployment requirement.
+- User approved publication. Commit `2a0166f` deployed successfully in GitHub Actions run `47821496114`; both build and deploy jobs passed. Verified the public page responds with HTTP 200 and serves the updated answer-only Romaji application bundle at the correct Pages base path.
