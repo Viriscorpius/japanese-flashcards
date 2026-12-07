@@ -51,3 +51,4 @@
 - Removed the Japanese-side condition from Romaji visibility and updated the settings label and README.
 - Regression checks cover both directions and every side/toggle combination, including toggling on English and Japanese answers without flipping the card.
 - Validation: 11 Vitest tests, the affected study browser check in both Edge and WebKit, TypeScript, and production build passed.
+- Published correction commit `cfb5bc6` in GitHub Actions run `47822768385`. Build and deploy jobs succeeded; verified the public site's HTTP 200 response and updated application bundle containing the corrected both-directions setting.
