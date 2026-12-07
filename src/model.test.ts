@@ -42,12 +42,12 @@ describe('spreadsheet import', () => {
 
 describe('study semantics', () => {
   const card = { japanese: '統計', english: 'Statistics', romaji: 'Toukei' };
-  it('renders both directions and shows supplied Romaji only on Japanese answers, never questions', () => {
+  it('renders both directions and shows supplied Romaji on either answer side, never questions', () => {
     for (const direction of ['JE', 'EJ'] as const) for (const flipped of [false, true]) for (const romaji of [false, true]) {
       const face = cardFace(card, direction, flipped, romaji);
       const japanese = (direction === 'JE') !== flipped;
       expect(face.text).toBe(japanese ? '統計' : 'Statistics');
-      expect(face.romaji).toBe(japanese && flipped && romaji ? 'Toukei' : '');
+      expect(face.romaji).toBe(flipped && romaji ? 'Toukei' : '');
     }
   });
   it('shuffles a complete permutation, keeps input order intact, and handles empty/single decks', () => {

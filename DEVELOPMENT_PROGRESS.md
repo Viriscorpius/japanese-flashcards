@@ -45,3 +45,9 @@
 - Browser checks exposed a timing issue in order changes: a pending sequence reset could override a quick keyboard flip. Sequence and direction resets now finish in a layout effect before interaction with the updated view.
 - Validation: 11 Vitest tests, all 10 Edge/WebKit browser checks, TypeScript, and production build passed.
 - User approved publication. Commit `2a0166f` deployed successfully in GitHub Actions run `47821496114`; both build and deploy jobs passed. Verified the public page responds with HTTP 200 and serves the updated answer-only Romaji application bundle at the correct Pages base path.
+
+## Romaji correction for both answer languages
+- The clarified rule is answer-only in both study directions: show supplied Romaji below English answers in J → E and Japanese answers in E → J when enabled; never show it on either question/front side.
+- Removed the Japanese-side condition from Romaji visibility and updated the settings label and README.
+- Regression checks cover both directions and every side/toggle combination, including toggling on English and Japanese answers without flipping the card.
+- Validation: 11 Vitest tests, the affected study browser check in both Edge and WebKit, TypeScript, and production build passed.

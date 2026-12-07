@@ -104,7 +104,11 @@ test('study direction, Romaji, stable random sequence, shortcuts, completion, an
   await expect(card).toContainText('統計'); await expect(card).not.toContainText('Toukei');
   await page.getByRole('button', { name: 'Romaji OFF' }).click();
   await expect(card).toContainText('FRONT'); await expect(card).not.toContainText('Toukei');
-  await card.click(); await expect(card).toContainText('Statistics'); await expect(card).not.toContainText('Toukei');
+  await card.click(); await expect(card).toContainText('Statistics'); await expect(card).toContainText('Toukei');
+  await page.getByRole('button', { name: 'Romaji ON' }).click();
+  await expect(card).toContainText('BACK'); await expect(card).toContainText('Statistics'); await expect(card).not.toContainText('Toukei');
+  await page.getByRole('button', { name: 'Romaji OFF' }).click();
+  await expect(card).toContainText('BACK'); await expect(card).toContainText('Statistics'); await expect(card).toContainText('Toukei');
   await page.getByRole('button', { name: 'E → J', exact: true }).click();
   await expect(card).toContainText('FRONT'); await expect(card).toContainText('Statistics');
   await expect(card).not.toContainText('Toukei');
