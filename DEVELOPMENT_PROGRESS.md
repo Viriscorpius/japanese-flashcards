@@ -1,0 +1,40 @@
+# Development progress
+
+## Plan
+1. Foundation: React, TypeScript, Vite, responsive navigation, Dexie database.
+2. Deck management: CRUD, spreadsheet editor, paste, ordering, automatic save.
+3. Import/export: CSV/TSV parsing, column mapping, preview, duplicate handling.
+4. Study: directions, flip, stable shuffle, navigation, keyboard controls.
+5. Settings/backup: persistent preferences, themes, fonts, validated restore.
+6. PWA/deployment: icons, caching, updates, Pages workflow, documentation.
+7. Verification: automated tests, 10,000-card import, production build, browser checks.
+
+## Environment
+- Empty existing Git repository; Node v22.11.0, npm 10.9.0.
+- No public deployment authorized. No iPhone hardware testing performed.
+
+## Phase status
+1. Foundation complete: React/TypeScript/Vite, responsive navigation, indexed Dexie tables and transactional writes. TypeScript and production build pass.
+2. Deck management complete: create, rename, duplicate, confirmed delete, search, editing, rectangular paste, row selection/deletion/reordering, draft preservation, automatic save after a 350 ms typing pause and immediately on cell exit. Browser lifecycle and persistence checks pass in Edge and WebKit.
+3. Import/export complete: CSV/TSV, UTF-8/BOM, quotes/multiline fields, mapping, preview, duplicate policy, transactional import, CSV download. Data tests pass, including 10,000-card import; file-picker, manual mapping, and exported CSV content checks pass in both browsers.
+4. Study complete: both directions, Romaji, stable full-deck shuffle, previous/next, keyboard, restart/reshuffle, completion. Edge browser study checks pass.
+5. Settings/backup complete: themes, fonts, persisted defaults, JSON download, full validation, confirmed atomic replacement. Edge backup and restore checks pass.
+6. PWA/deployment complete: PNG icons, Apple touch icon, manifest, offline precache, update banner, manual-only Pages workflow, README. Edge offline reload and local deck creation/editing pass.
+7. Cross-browser verification complete: 11 Vitest tests and 10 Playwright cases (5 each in Edge and WebKit) pass. TypeScript and production builds pass. Runtime dependency audit reports zero known vulnerabilities.
+
+## Issues found and fixed
+- Browser testing found the deck list queried `createdAt` without an index. Added database version 2 with the index and a migration test preserving existing vocabulary.
+- Study shortcuts now work when buttons have focus while continuing to ignore text inputs, selects, and dialogs.
+- Narrow-screen vocabulary editing uses stacked labeled fields instead of requiring horizontal table scrolling.
+- WebKit testing found that clicking plain text can leave a cell focused. Added debounced autosave alongside saving on cell exit, with pending-save feedback and protection from stale database acknowledgements. Regression checks cover saving without leaving focus and edits that return to the original value.
+
+## Verification results
+- Automated data checks: CSV/TSV parsing, BOM/Japanese punctuation, quotes/commas/multiline fields, header detection and manual mapping, invalid-row reporting, malformed CSV, 10,000-card import, duplicate policy, all direction/flip/Romaji combinations, shuffle permutation, database persistence, independent duplication, cascading deletion, schema migration, complete backup including drafts, invalid backup rejection, and transaction rollback.
+- Browser checks in installed Edge and desktop WebKit: deck lifecycle/search/rename; editor saves, persistence, multirow paste, reordering, selection and bulk deletion; native file inputs; manual mapping; CSV export content; study directions/Romaji/shuffle/keyboard/completion/restart; dark theme; backup download/validation/restore; service worker activation; cached offline reload; offline deck creation and cell editing.
+- Layout checks: 390 × 844 portrait and 844 × 390 landscape with no page horizontal overflow; ordinary portrait study controls fit above bottom navigation. Desktop, mobile decks, editor, and study screenshots inspected.
+- Production PWA caches 11 asset entries, approximately 409 KiB before compression. No external fonts or runtime network services are used.
+- A second production build with `/Flashcards/` as the base path passed. Verified generated HTML asset links, Apple touch icon, manifest start URL, and manifest scope use the repository subpath.
+
+## Deployment and device status
+- No repository push or public deployment performed.
+- Actual iPhone hardware testing has not been performed. Desktop browser mobile viewports are emulation only.

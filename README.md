@@ -1,0 +1,106 @@
+# Kotoba — Japanese flashcards
+
+A simple React + TypeScript PWA for preparing vocabulary on a computer and studying on an iPhone. No account, server, cloud database, analytics, or paid service. Vocabulary stays in IndexedDB in the current browser. There is no automatic device synchronization.
+
+## Setup and development
+
+Use Node.js 22 or newer and npm.
+
+```sh
+npm install
+npm run dev
+```
+
+Open the URL printed by Vite. Development mode does not register the production service worker.
+
+```sh
+npm run typecheck
+npm test
+npm run build
+npm run preview
+```
+
+For the optional browser suite on Windows with Microsoft Edge installed:
+
+```sh
+npx playwright install webkit
+npm run build
+npm run test:e2e
+```
+
+The browser suite runs in installed Edge and Playwright WebKit. WebKit provides Safari-engine coverage on desktop; it does not replace testing on a physical iPhone. Tests start and stop their own production preview server. Use `npx playwright test --project=edge` to run Edge alone.
+
+The production preview is available at `http://localhost:4173`. Use this build to check service worker caching. The PWA requires HTTPS except on localhost. An iPhone opening an HTTP LAN development URL cannot install a working offline service worker.
+
+## Decks and editing
+
+Create a deck, then choose **Edit**. Edit cells directly; changes save after a short typing pause and immediately when you leave the cell. Wait for **All changes saved** before closing or reloading the app. Add a row and paste a rectangular selection from Excel or Google Sheets into its Japanese cell. Pasting fills across and down and creates rows as needed. You can paste starting in any column. Search vocabulary, select rows to delete, and use the arrows to reorder cards. The editor renders 100 matching rows at a time; **Show next 100 rows** reveals more without limiting storage.
+
+Japanese and English are required for study. Incomplete editor rows remain saved as drafts until completed; Romaji is optional. Deck options provide rename, duplicate, import, CSV export, and confirmed deletion.
+
+## Import from Excel, Google Sheets, or iPhone Files
+
+Default column order:
+
+```csv
+Japanese,English,Romaji
+少子化,Declining birth rate,Shoushika
+統計,Statistics,Toukei
+取り組む,To tackle,Torikumu
+```
+
+1. On Windows, prepare your spreadsheet and choose **CSV UTF-8** when saving from Excel. Save to iCloud Drive or transfer the file to your iPhone.
+2. In Kotoba choose **Import vocabulary**, and select a destination deck or enter a new deck name.
+3. Choose the file. On iPhone the native picker provides access to Files, including iCloud Drive. Alternatively paste copied spreadsheet cells and choose **Preview vocabulary**.
+4. Confirm whether the first row contains headers. Recognized Japanese/English/Romaji headers are detected automatically; other headers and column orders can be mapped manually. Choose **Not included** for absent Romaji.
+5. Review the preview and number of valid rows. Rows without Japanese or English are excluded, with the skipped count displayed.
+6. Choose whether to skip or keep duplicates, then **Confirm import**. The imported card count is displayed.
+
+CSV and TSV support UTF-8, BOM, quoted fields, embedded commas, and multiline quoted fields. Duplicates are exact matches of Japanese, English, and Romaji after trimming surrounding whitespace, including repeated rows within the incoming file. No Romaji is generated.
+
+Exported CSV has a UTF-8 BOM for Excel compatibility. Export preserves vocabulary verbatim: treat untrusted spreadsheet content with the same care as any imported spreadsheet.
+
+## Study
+
+Tap the card to flip. Use Previous and Next freely; each new item starts on its front. Space flips, and left/right arrows navigate on desktop. Shortcuts pause while editing text, using a select, or a dialog is open. Enter also flips a focused flashcard.
+
+J → E and E → J change direction without changing the item or sequence. Romaji appears only on the Japanese side and changes immediately without flipping the card. Random mode shuffles a complete sequence without replacement; Previous retraces it. Restart repeats the same sequence; Reshuffle creates a new one. Ordered restores the original deck order. Finishing offers another pass, a reshuffled pass, or return to decks. No scores or study tracking are recorded.
+
+## Backup and restore
+
+In **Settings**, download a JSON backup of all decks, cards (including drafts), and preferences. On iPhone, open the downloaded file and use Share / Save to Files to keep it in iCloud Drive where supported by Safari. Individual decks can also be exported as CSV.
+
+Restore validates the JSON structure, identifiers, relationships, and settings before asking for confirmation. It replaces the entire local database atomically. Back up current data first. Clearing browser data, uninstalling the PWA, storage eviction, or losing the device can remove locally stored vocabulary. Storage is browser/device-specific; Safari and an installed Home Screen app may have separate storage, so back up and restore when switching contexts. There is no imposed card/deck limit; available device storage and memory still apply.
+
+## GitHub Pages deployment
+
+Nothing has been published. Public deployment requires your approval.
+
+After approval:
+
+1. Create a GitHub repository and push the app source and lockfile. Do not commit personal vocabulary or backups; ignored `private-vocabulary/` and `backups/` folders are available for local files.
+2. In repository **Settings → Pages**, select **GitHub Actions** as the build source.
+3. Run **Deploy GitHub Pages (manual)** from the Actions tab. The workflow only runs on manual dispatch, never automatically on push.
+4. The workflow checks types and tests, builds, uploads `dist`, and deploys through GitHub Pages with HTTPS.
+
+Vite defaults to `/` for local use. The workflow sets `VITE_BASE_PATH=/<repository-name>/` for a project Pages site. For a root `<username>.github.io` repository or a custom domain, change that workflow value to `/`. For local builds under a subpath in PowerShell:
+
+```powershell
+$env:VITE_BASE_PATH = '/your-repository/'
+npm run build
+```
+
+No client-side URL router is needed; navigation stays on the same document, avoiding Pages refresh/404 issues. Service worker and manifest scope follow Vite's base path. Version updates only refresh cached app assets; the Dexie database is preserved. When an update banner appears, finish editing, then choose **Update app**.
+
+## Install on iPhone
+
+1. Open the published HTTPS URL in **Safari**.
+2. Tap **Share**.
+3. Select **Add to Home Screen**, then confirm.
+4. Launch Kotoba from the Home Screen. Let the first visit finish loading online before testing offline.
+
+After app assets have been cached, deck management, studying, settings, import from locally available files, CSV export, and backups work offline. Files only stored remotely in iCloud must first be downloaded through Files while online.
+
+## Verification scope
+
+Vitest covers parsing and encoding, manual mapping, 10,000-card import, duplicate handling, stable shuffle properties, card directions and Romaji, IndexedDB persistence and cascading deletion, backup validation, and atomic restore. See `DEVELOPMENT_PROGRESS.md` for executed checks and limitations. Actual iPhone hardware testing must be performed separately; it is not claimed here.

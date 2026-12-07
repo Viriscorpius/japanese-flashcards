@@ -1,0 +1,115 @@
+import 'fake-indexeddb/auto';
+import Dexie from 'dexie';
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { appendCards, cardFace, createDeck, db, defaults, deleteDeck, detectColumns, duplicateDeck, exportBackup, FlashcardDB, mapRows, parseTable, restoreBackup, shuffle, validateBackup } from './model';
+
+beforeEach(async () => { await db.cards.clear(); await db.decks.clear(); await db.settings.clear(); });
+afterAll(() => db.close());
+
+describe('spreadsheet import', () => {
+  it('preserves BOM, Japanese punctuation, quoted commas, multiline fields, and optional Romaji', () => {
+    const rows = parseTable('\uFEFFJapanese,English,Romaji\r\n"取り組む。","To tackle, address\nwith care",Torikumu\r\n統計,Statistics,');
+    const { header, mapping } = detectColumns(rows);
+    expect(header).toBe(true);
+    expect(mapRows(rows, mapping, header).valid).toEqual([
+      { japanese: '取り組む。', english: 'To tackle, address\nwith care', romaji: 'Torikumu' },
+      { japanese: '統計', english: 'Statistics', romaji: '' },
+    ]);
+  });
+  it('supports headerless TSV and manual mapping of extra/reordered columns', () => {
+    const rows = parseTable('1\tStatistics\t統計\tToukei\n2\tTrend\t傾向\tKeikou');
+    expect(detectColumns(rows).header).toBe(false);
+    expect(mapRows(rows, [2, 1, 3], false).valid[0]).toEqual({ japanese: '統計', english: 'Statistics', romaji: 'Toukei' });
+    expect(mapRows(rows, [2, 1, -1], false).valid[1].romaji).toBe('');
+  });
+  it('reports missing required fields and rejects broken quoted CSV', () => {
+    expect(mapRows(parseTable('統計,Statistics\n,Missing Japanese\n日本語,'), [0, 1, -1], false).invalid).toBe(2);
+    expect(() => parseTable('"unterminated,field')).toThrow();
+  });
+  it('imports 10,000 cards atomically and handles duplicates both within and across imports', async () => {
+    const deck = await createDeck('Large deck');
+    const text = 'Japanese,English,Romaji\n' + Array.from({ length: 10_000 }, (_, i) => `語彙${i},Word ${i},goi${i}`).join('\n');
+    const rows = parseTable(text); const { valid } = mapRows(rows, [0, 1, 2], true);
+    expect(await appendCards(deck.id, valid, true)).toBe(10_000);
+    expect(await db.cards.where('deckId').equals(deck.id).count()).toBe(10_000);
+    expect(await appendCards(deck.id, [...valid, valid[0]], true)).toBe(0);
+    expect(await appendCards(deck.id, [valid[0], valid[0]], false)).toBe(2);
+    const stored = await db.cards.where('deckId').equals(deck.id).sortBy('sortOrder');
+    expect(stored[9999].japanese).toBe('語彙9999');
+    expect(stored.at(-1)?.sortOrder).toBe(10_001);
+  }, 20_000);
+});
+
+describe('study semantics', () => {
+  const card = { japanese: '統計', english: 'Statistics', romaji: 'Toukei' };
+  it('renders both directions and shows supplied Romaji exclusively on the Japanese side', () => {
+    for (const direction of ['JE', 'EJ'] as const) for (const flipped of [false, true]) for (const romaji of [false, true]) {
+      const face = cardFace(card, direction, flipped, romaji);
+      const japanese = (direction === 'JE') !== flipped;
+      expect(face.text).toBe(japanese ? '統計' : 'Statistics');
+      expect(face.romaji).toBe(japanese && romaji ? 'Toukei' : '');
+    }
+  });
+  it('shuffles a complete permutation, keeps input order intact, and handles empty/single decks', () => {
+    const ordered = Array.from({ length: 1000 }, (_, i) => i);
+    const random = shuffle(ordered, () => 0.25);
+    expect(new Set(random).size).toBe(1000);
+    expect([...random].sort((a, b) => a - b)).toEqual(ordered);
+    expect(random).not.toEqual(ordered);
+    expect(ordered[0]).toBe(0);
+    expect(shuffle([])).toEqual([]); expect(shuffle([1])).toEqual([1]);
+  });
+});
+
+describe('database and backups', () => {
+  it('preserves vocabulary during schema migration', async () => {
+    const old = new Dexie('kotoba-migration-test');
+    old.version(1).stores({ decks: 'id,name,updatedAt', cards: 'id,deckId,[deckId+sortOrder]', settings: 'id' });
+    await old.table('decks').put({ id: 'old-deck', name: 'Existing words', createdAt: 1, updatedAt: 1 });
+    await old.table('cards').put({ id: 'old-card', deckId: 'old-deck', japanese: '言葉', english: 'Words', romaji: '', sortOrder: 0, createdAt: 1, updatedAt: 1 });
+    old.close();
+    const upgraded = new FlashcardDB('kotoba-migration-test');
+    expect((await upgraded.decks.orderBy('createdAt').toArray())[0].name).toBe('Existing words');
+    expect((await upgraded.cards.get('old-card'))?.japanese).toBe('言葉');
+    await upgraded.delete();
+  });
+  it('persists across connections, duplicates independently, and cascades deck deletion', async () => {
+    const original = await createDeck('Original');
+    await appendCards(original.id, [{ japanese: '言葉', english: 'Words', romaji: '' }], false);
+    const anotherConnection = new FlashcardDB();
+    expect(await anotherConnection.cards.count()).toBe(1); anotherConnection.close();
+    expect((await db.decks.orderBy('createdAt').toArray())[0].name).toBe('Original');
+    const copy = await duplicateDeck(original);
+    expect(await db.cards.count()).toBe(2);
+    await deleteDeck(original.id);
+    expect(await db.cards.where('deckId').equals(original.id).count()).toBe(0);
+    expect(await db.cards.where('deckId').equals(copy.id).count()).toBe(1);
+  });
+  it('round-trips decks, cards, drafts, and preferences', async () => {
+    const deck = await createDeck('日本語');
+    await appendCards(deck.id, [{ japanese: '傾向', english: 'Trend', romaji: 'Keikou' }], false);
+    await db.cards.add({ id: 'draft', deckId: deck.id, japanese: '', english: 'A saved draft', romaji: '', sortOrder: 1, createdAt: 1, updatedAt: 1 });
+    await db.settings.put({ ...defaults, showRomaji: true, theme: 'dark' });
+    const backup = await exportBackup();
+    await createDeck('Will be replaced');
+    await restoreBackup(JSON.parse(JSON.stringify(backup)));
+    expect(await exportBackup()).toEqual(backup);
+  });
+  it('rejects invalid references, IDs, settings, and malformed backups without changing stored data', async () => {
+    const deck = await createDeck('Keep me');
+    await appendCards(deck.id, [{ japanese: '守る', english: 'Keep', romaji: '' }], false);
+    const backup = await exportBackup();
+    const corruptions = [null, {}, { ...backup, version: 2 }, { ...backup, decks: [...backup.decks, backup.decks[0]] }, { ...backup, cards: [{ ...backup.cards[0], deckId: 'missing' }] }, { ...backup, cards: [{ ...backup.cards[0], sortOrder: -1 }] }, { ...backup, settings: [{ ...defaults, japaneseFontSize: 500 }] }, { ...backup, settings: [] }];
+    for (const invalid of corruptions) {
+      expect(() => validateBackup(invalid)).toThrow();
+      await expect(restoreBackup(invalid)).rejects.toThrow();
+      expect(await exportBackup()).toEqual(backup);
+    }
+  });
+  it('rolls back a new destination when an import fails', async () => {
+    await expect(db.transaction('rw', db.decks, db.cards, async () => {
+      await createDeck('Should roll back'); await appendCards('nonexistent', [], false);
+    })).rejects.toThrow();
+    expect(await db.decks.count()).toBe(0);
+  });
+});
