@@ -58,4 +58,5 @@
 - Direction displays only J→E or E→J; order displays the numbered-list or shuffle icon; Romaji displays Aa with a small ON/OFF indicator. Each button switches to its other state when tapped.
 - Kept accessible current-state labels, pressed states, descriptive tooltips, persistent preferences, and existing study behavior, including answer-only Romaji in both directions.
 - Updated the browser checks for the new buttons and verified equal dimensions and a single row at 320-pixel and 390-pixel portrait widths and 844 × 390 landscape. Inspected the mobile study screenshot.
-- Validation: all 11 Vitest tests, all 10 Edge/WebKit browser checks, TypeScript, and the production build passed. Public deployment awaits approval.
+- Validation: all 11 Vitest tests, all 10 Edge/WebKit browser checks, TypeScript, and the production build passed.
+- User approved publication. Commit `6d990d6` deployed successfully in GitHub Actions run `48658498311`. Both build and deploy jobs passed; verified the live page responds with HTTP 200 and serves the compact-button JavaScript and three-column 44-pixel CSS layout.
