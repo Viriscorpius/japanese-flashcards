@@ -6,7 +6,7 @@ import { db, defaults, uid, createDeck, deleteDeck, duplicateDeck, appendCards, 
 import './styles.css';
 
 type Screen = 'decks' | 'editor' | 'study' | 'settings';
-type IconName = 'decks' | 'study' | 'settings' | 'plus' | 'arrow' | 'upload' | 'search' | 'more' | 'close';
+type IconName = 'decks' | 'study' | 'settings' | 'plus' | 'arrow' | 'upload' | 'search' | 'more' | 'close' | 'ordered' | 'shuffle';
 function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   const paths: Record<IconName, React.ReactNode> = {
     decks: <><rect x="4" y="5" width="14" height="16" rx="2"/><path d="M8 2h11a2 2 0 0 1 2 2v13M8 10h6M8 14h6"/></>,
@@ -17,6 +17,8 @@ function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
     search: <><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></>,
     more: <><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></>,
     close: <path d="m6 6 12 12M6 18 18 6"/>,
+    ordered: <><path d="M10 6h10M10 12h10M10 18h10M4 5h1v3M3.5 11.5c0-2 3-2 3 0 0 1-3 2-3 3h3M4 18h2m-2-1c3-1 3 4 0 3"/></>,
+    shuffle: <><path d="M3 6h3c5 0 7 12 12 12h3m-4-4 4 4-4 4M3 18h3c2 0 3.5-2 5-5m2-3c1.5-2.5 3-4 5-4h3m-4-4 4 4-4 4"/></>,
   };
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
 }
@@ -200,7 +202,17 @@ function Study({ deck, decks, choose, settings, updateSettings, back }: { deck: 
   if (!deck) return <><header className="compact-head"><div><p className="eyebrow">TAKE A MOMENT</p><h1>Ready when you are.</h1><p className="subtitle">Choose a deck to start studying.</p></div></header><div className="deck-picker">{decks.map(d => <button key={d.id} onClick={() => choose(d)}>{d.name}<Icon name="arrow"/></button>)}{!decks.length && <p>Create or import a deck in the Decks section first.</p>}</div></>;
   const current = sequence[index]; const face = current ? cardFace(current, settings.studyDirection, flipped, settings.showRomaji) : null;
   return <section className="study-page"><button className="back text-button" onClick={back}>← Back to decks</button><div className="study-heading"><h1>{deck.name}</h1><span>{sequence.length ? Math.min(index + 1, sequence.length) : 0} / {sequence.length}</span></div><progress aria-label="Deck progress" value={complete ? sequence.length : index} max={sequence.length || 1}/>
-    <div className="study-controls"><div className="segmented" aria-label="Study direction"><button className={settings.studyDirection === 'JE' ? 'selected' : ''} aria-pressed={settings.studyDirection === 'JE'} onClick={() => { setFlipped(false); updateSettings({ studyDirection: 'JE' }); }}>J → E</button><button className={settings.studyDirection === 'EJ' ? 'selected' : ''} aria-pressed={settings.studyDirection === 'EJ'} onClick={() => { setFlipped(false); updateSettings({ studyDirection: 'EJ' }); }}>E → J</button></div><div className="segmented" aria-label="Card order">{(['ordered', 'random'] as const).map(order => <button key={order} className={settings.studyOrder === order ? 'selected' : ''} aria-pressed={settings.studyOrder === order} onClick={() => updateSettings({ studyOrder: order })}>{order === 'ordered' ? 'Ordered' : 'Random'}</button>)}</div><button className={`romaji-toggle ${settings.showRomaji ? 'on' : ''}`} aria-pressed={settings.showRomaji} onClick={() => updateSettings({ showRomaji: !settings.showRomaji })}>Romaji <strong>{settings.showRomaji ? 'ON' : 'OFF'}</strong></button></div>
+    <div className="study-controls" role="group" aria-label="Study preferences">
+      <button className="study-toggle" aria-label={`Study direction: ${settings.studyDirection === 'JE' ? 'Japanese to English' : 'English to Japanese'}`} aria-pressed={settings.studyDirection === 'EJ'} title={`${settings.studyDirection === 'JE' ? 'Japanese → English' : 'English → Japanese'} · Tap to switch direction`} onClick={() => { setFlipped(false); updateSettings({ studyDirection: settings.studyDirection === 'JE' ? 'EJ' : 'JE' }); }}>
+        <span className="toggle-direction" aria-hidden="true">{settings.studyDirection === 'JE' ? 'J→E' : 'E→J'}</span>
+      </button>
+      <button className="study-toggle" aria-label={`Card order: ${settings.studyOrder === 'ordered' ? 'Ordered' : 'Random'}`} aria-pressed={settings.studyOrder === 'random'} title={`${settings.studyOrder === 'ordered' ? 'Ordered' : 'Random'} · Tap to switch order`} onClick={() => updateSettings({ studyOrder: settings.studyOrder === 'ordered' ? 'random' : 'ordered' })}>
+        <Icon name={settings.studyOrder === 'ordered' ? 'ordered' : 'shuffle'} size={22}/>
+      </button>
+      <button className="study-toggle" aria-label={`Romaji ${settings.showRomaji ? 'ON' : 'OFF'}`} aria-pressed={settings.showRomaji} title={`Romaji ${settings.showRomaji ? 'ON · Tap to hide' : 'OFF · Tap to show on answers'}`} onClick={() => updateSettings({ showRomaji: !settings.showRomaji })}>
+        <span className="toggle-romaji" aria-hidden="true">Aa</span><span className="toggle-state" aria-hidden="true">{settings.showRomaji ? 'ON' : 'OFF'}</span>
+      </button>
+    </div>
     {!cards ? <div className="study-empty">Loading cards…</div> : !sequence.length ? <div className="study-empty"><h2>No complete cards yet.</h2><p>Add vocabulary with both Japanese and English to this deck.</p><button onClick={back}>Return to decks</button></div> : complete ? <div className="completion"><span lang="ja">おつかれさま</span><h2>You’ve reached the end.</h2><p>Take another pass, or come back whenever you like.</p><button className="primary" onClick={() => restart(false)}>Study again</button><button onClick={() => restart(true)}>Reshuffle and study again</button><button className="text-button" onClick={previous}>← Previous card</button><button className="text-button" onClick={back}>Return to decks</button></div> : <>
       <button className="flashcard" aria-label={`Flashcard, ${face?.japanese ? 'Japanese' : 'English'} side. Tap to flip.`} onClick={() => setFlipped(f => !f)}><span className="card-language">{face?.japanese ? 'JAPANESE' : 'ENGLISH'} · {flipped ? 'BACK' : 'FRONT'}</span><span className="card-word" lang={face?.japanese ? 'ja' : 'en'} style={{ fontSize: face?.japanese ? settings.japaneseFontSize : settings.englishFontSize }}>{face?.text}{face?.romaji && <span className="romaji" style={{ fontSize: settings.romajiFontSize }} lang="ja-Latn">{face.romaji}</span>}</span><span className="flip-hint">↻ &nbsp; Tap to flip</span></button>
       <div className="study-navigation"><button disabled={index === 0} onClick={previous}>← Previous</button><span>{flipped ? 'Back of card' : 'Front of card'}</span><button className="primary" onClick={next}>{index === sequence.length - 1 ? 'Finish' : 'Next'} →</button></div>

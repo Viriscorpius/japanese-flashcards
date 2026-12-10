@@ -64,6 +64,8 @@ Exported CSV has a UTF-8 BOM for Excel compatibility. Export preserves vocabular
 
 Tap the card to flip. Use Previous and Next freely; each new item starts on its front. Space flips, and left/right arrows navigate on desktop. Shortcuts pause while editing text, using a select, or a dialog is open. Enter also flips a focused flashcard.
 
+The three compact buttons above the card each show the current state. Tap **J→E / E→J** to switch direction, the **numbered-list / shuffle icon** to switch ordered/random mode, and **Aa ON / OFF** to toggle Romaji. All three have equal 44 × 44 pixel touch targets, accessible state labels, and descriptive tooltips.
+
 J → E and E → J change direction without changing the item or sequence. When enabled, supplied Romaji appears only on the back/answer in both directions: below the English answer in J → E and below the Japanese answer in E → J. It never appears on a front/question side. Toggling Romaji changes visibility immediately without flipping the card. Random mode shuffles a complete sequence without replacement; Previous retraces it. Restart repeats the same sequence; Reshuffle creates a new one. Ordered restores the original deck order. Finishing offers another pass, a reshuffled pass, or return to decks. No scores or study tracking are recorded.
 
 ## Backup and restore

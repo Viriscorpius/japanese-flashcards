@@ -109,7 +109,7 @@ test('study direction, Romaji, stable random sequence, shortcuts, completion, an
   await expect(card).toContainText('BACK'); await expect(card).toContainText('Statistics'); await expect(card).not.toContainText('Toukei');
   await page.getByRole('button', { name: 'Romaji OFF' }).click();
   await expect(card).toContainText('BACK'); await expect(card).toContainText('Statistics'); await expect(card).toContainText('Toukei');
-  await page.getByRole('button', { name: 'E → J', exact: true }).click();
+  await page.getByRole('button', { name: 'Study direction: Japanese to English', exact: true }).click();
   await expect(card).toContainText('FRONT'); await expect(card).toContainText('Statistics');
   await expect(card).not.toContainText('Toukei');
   await card.click(); await expect(card).toContainText('Toukei');
@@ -119,8 +119,8 @@ test('study direction, Romaji, stable random sequence, shortcuts, completion, an
   await expect(card).toContainText('BACK'); await expect(card).toContainText('Toukei');
   await card.click(); await expect(card).toContainText('FRONT'); await expect(card).not.toContainText('Toukei');
   await page.getByRole('button', { name: 'Romaji ON' }).click();
-  await page.getByRole('button', { name: 'Random', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Random', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Card order: Ordered', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Card order: Random', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await card.focus();
   const words: string[] = [];
   for (let i = 0; i < 3; i++) {
@@ -136,9 +136,9 @@ test('study direction, Romaji, stable random sequence, shortcuts, completion, an
   await expect(page.getByRole('heading', { name: 'You’ve reached the end.' })).toBeVisible();
   await page.getByRole('button', { name: 'Study again', exact: true }).click();
   await expect(page.locator('.card-word')).toHaveText(words[0]);
-  await page.getByRole('button', { name: 'Ordered', exact: true }).click();
+  await page.getByRole('button', { name: 'Card order: Random', exact: true }).click();
   await expect(card).toContainText('Statistics');
-  await page.getByRole('button', { name: 'J → E', exact: true }).click();
+  await page.getByRole('button', { name: 'Study direction: English to Japanese', exact: true }).click();
   await expect(card).toContainText('統計');
 });
 
@@ -174,6 +174,20 @@ test('mobile layouts and offline cached app survive reload and editing', async (
   await expect(page.getByRole('heading', { name: 'Everyday Japanese', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Study deck', exact: true }).click();
   await expect(page.locator('.flashcard')).toContainText('統計');
+  const controls = page.getByRole('group', { name: 'Study preferences' });
+  await expect(controls.getByRole('button')).toHaveCount(3);
+  const checkCompactControls = async () => {
+    const sizes = await controls.getByRole('button').evaluateAll(buttons => buttons.map(button => {
+      const box = button.getBoundingClientRect(); return { width: box.width, height: box.height, top: box.top };
+    }));
+    for (const size of sizes) { expect(size.width).toBe(44); expect(size.height).toBe(44); expect(size.top).toBe(sizes[0].top); }
+    expect((await controls.boundingBox())!.height).toBe(44);
+  };
+  await checkCompactControls();
+  await page.setViewportSize({ width: 320, height: 844 });
+  await checkCompactControls();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
+  await page.setViewportSize({ width: 390, height: 844 });
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   expect(overflow).toBe(false);
   const bounds = await page.locator('.study-navigation').boundingBox();
@@ -181,6 +195,7 @@ test('mobile layouts and offline cached app survive reload and editing', async (
   await page.screenshot({ path: 'test-results/mobile-study.png', fullPage: true });
   await page.setViewportSize({ width: 844, height: 390 });
   await expect(page.locator('.flashcard')).toBeVisible();
+  await checkCompactControls();
   expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('button', { name: 'Back to decks' }).click();

@@ -52,3 +52,10 @@
 - Regression checks cover both directions and every side/toggle combination, including toggling on English and Japanese answers without flipping the card.
 - Validation: 11 Vitest tests, the affected study browser check in both Edge and WebKit, TypeScript, and production build passed.
 - Published correction commit `cfb5bc6` in GitHub Actions run `47822768385`. Build and deploy jobs succeeded; verified the public site's HTTP 200 response and updated application bundle containing the corrected both-directions setting.
+
+## Compact study preference buttons
+- Replaced the paired direction and order selectors and the wide Romaji toggle with three equally sized 44 × 44 pixel stateful buttons in a single 148-pixel row.
+- Direction displays only J→E or E→J; order displays the numbered-list or shuffle icon; Romaji displays Aa with a small ON/OFF indicator. Each button switches to its other state when tapped.
+- Kept accessible current-state labels, pressed states, descriptive tooltips, persistent preferences, and existing study behavior, including answer-only Romaji in both directions.
+- Updated the browser checks for the new buttons and verified equal dimensions and a single row at 320-pixel and 390-pixel portrait widths and 844 × 390 landscape. Inspected the mobile study screenshot.
+- Validation: all 11 Vitest tests, all 10 Edge/WebKit browser checks, TypeScript, and the production build passed. Public deployment awaits approval.
