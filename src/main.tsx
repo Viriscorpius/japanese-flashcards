@@ -2,8 +2,9 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { createRoot } from 'react-dom/client';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useRegisterSW } from 'virtual:pwa-register/react';
-import { db, defaults, uid, createDeck, deleteDeck, duplicateDeck, appendCards, parseTable, detectColumns, mapRows, shuffle, cardFace, exportDeck, exportBackup, restoreBackup, validateBackup, download, type Deck, type Card, type Settings, type Backup } from './model';
+import { db, defaults, uid, reorderDecks, createDeck, deleteDeck, duplicateDeck, appendCards, parseTable, detectColumns, mapRows, shuffle, cardFace, exportDeck, exportBackup, restoreBackup, validateBackup, download, type Deck, type Card, type Settings, type Backup } from './model';
 import { useCardSwipe } from './useCardSwipe';
+import { useDeckReorder } from './useDeckReorder';
 import './styles.css';
 
 type Screen = 'decks' | 'editor' | 'study' | 'settings';
@@ -29,7 +30,7 @@ function Modal({ title, children, close }: { title: string; children: React.Reac
   return <dialog ref={ref} onCancel={e => { e.preventDefault(); close(); }} onClick={e => { if (e.target === e.currentTarget) close(); }}><div className="modal-head"><h2>{title}</h2><button className="icon-button" onClick={close} aria-label="Close dialog"><Icon name="close"/></button></div>{children}</dialog>;
 }
 function App() {
-  const decks = useLiveQuery(() => db.decks.orderBy('createdAt').toArray(), []) || [];
+  const decks = useLiveQuery(() => db.decks.orderBy('sortOrder').toArray(), []) || [];
   const counts = useLiveQuery(async () => { const map: Record<string, number> = {}; await db.cards.each(c => { map[c.deckId] = (map[c.deckId] || 0) + 1; }); return map; }, []) || {};
   const preferences = useLiveQuery(() => db.settings.get('preferences'), []);
   const settings = preferences || defaults;
@@ -102,6 +103,9 @@ function App() {
   const updateSettings = (patch: Partial<Settings>) => run(async () => { await db.transaction('rw', db.settings, async () => { const current = await db.settings.get('preferences') || defaults; await db.settings.put({ ...current, ...patch }); }); });
   const navigate = (view: Screen) => { if (screen === 'decks' && deckList.current) deckListScroll.current = deckList.current.scrollTop; if (view === 'study' && screen !== 'study') studyReturnScroll.current = window.scrollY; setDeckMenu(null); setScreen(view); };
   const open = (view: Screen, deck?: Deck) => { if (deck) setActive(deck); navigate(view); };
+  const visibleDecks = decks.filter(d => d.name.toLocaleLowerCase().includes(search.toLocaleLowerCase()));
+  const reorder = useDeckReorder({ container: deckList, enabled: screen === 'decks' && !deckMenu && !nameModal && !deleteTarget && !importing && !busy, ids: visibleDecks.map(deck => deck.id), save: ids => { void run(() => reorderDecks(ids)); } });
+  const liftedDeck = decks.find(deck => deck.id === reorder.drag?.id);
   return <div className={`app ${screen === 'study' ? 'studying' : screen === 'decks' ? 'browsing-decks' : ''}`}>
     <aside className="sidebar"><a href="#" className="brand" onClick={e => { e.preventDefault(); setScreen('decks'); }}><span className="brand-mark" lang="ja">言</span><span>kotoba<span className="brand-sub">JAPANESE FLASHCARDS</span></span></a>
       <nav aria-label="Main navigation">{(['decks', 'study', 'settings'] as const).map(tab => <button key={tab} aria-label={tab[0].toUpperCase() + tab.slice(1)} className={screen === tab || (tab === 'decks' && screen === 'editor') ? 'nav active' : 'nav'} onClick={() => navigate(tab)}><Icon name={tab}/><span>{tab[0].toUpperCase() + tab.slice(1)}</span>{tab === 'decks' && <span className="nav-count">{decks.length}</span>}</button>)}</nav>
@@ -133,9 +137,9 @@ function App() {
           </div>
         </header>
         <section ref={deckList} className="collection" aria-label="Deck list" onScroll={event => { deckListScroll.current = event.currentTarget.scrollTop; }}>
-          {!decks.length ? <div className="empty"><p>No decks yet.</p></div> : <div className={`deck-grid ${deckView === 'list' ? 'deck-list' : ''}`}>{decks.filter(d => d.name.toLocaleLowerCase().includes(search.toLocaleLowerCase())).map(deck => <article className="deck" key={deck.id}>
+          {!decks.length ? <div className="empty"><p>No decks yet.</p></div> : <div className={`deck-grid ${deckView === 'list' ? 'deck-list' : ''}`}>{visibleDecks.map(deck => <article className={`deck${reorder.drag?.id === deck.id ? ' drag-source' : ''}${reorder.drag?.target === deck.id && reorder.drag.id !== deck.id ? ' deck-drop-target' : ''}`} data-deck-id={deck.id} key={deck.id}>
             <details className="deck-menu"><summary aria-label={`Options for ${deck.name}`}><Icon name="more"/></summary><div className="menu-content" onClick={event => { if (event.target instanceof Element && event.target.closest('button')) { const menu = event.currentTarget.closest('details'); if (menu) menu.open = false; } }}><button onClick={() => open('editor', deck)}>Edit</button><button onClick={() => setNameModal({ deck, name: deck.name })}>Rename</button><button onClick={() => void run(async () => { await duplicateDeck(deck); setNotice('Deck duplicated.'); })}>Duplicate</button><button onClick={() => setImporting({ deckId: deck.id })}>Import into deck</button><button onClick={() => void run(() => exportDeck(deck))}>Export CSV</button><button className="danger-text" onClick={() => setDeleteTarget(deck)}>Delete deck</button></div></details>
-            <h3><button className="deck-name" onClick={() => open('study', deck)}>{deck.name}</button></h3><p className="deck-count">{(counts[deck.id] || 0).toLocaleString()} cards</p>
+            <h3><button className="deck-name" aria-description="Hold and drag to reorder. On a keyboard, use Alt and the up or down arrow." aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" onKeyDown={event => reorder.keyDown(event, deck.id)} onClick={() => open('study', deck)}>{deck.name}</button></h3><p className="deck-count">{(counts[deck.id] || 0).toLocaleString()} cards</p>
           </article>)}</div>}
           {decks.length > 0 && !decks.some(d => d.name.toLowerCase().includes(search.toLowerCase())) && <p className="muted">No decks match your search.</p>}
         </section>
@@ -144,6 +148,8 @@ function App() {
       {screen === 'study' && <Study deck={active} decks={decks} choose={deck => { studyReturnScroll.current = window.scrollY; setActive(deck); }} settings={settings} updateSettings={updateSettings} back={() => setScreen('decks')}/>}
       {screen === 'settings' && <SettingsView settings={settings} update={updateSettings} run={run} notify={setNotice} restored={() => { setActive(null); }}/>}
     </main>
+    <span className="sr-only" aria-live="polite" aria-atomic="true">{reorder.announcement}</span>
+    {reorder.drag && liftedDeck && <div ref={reorder.preview} className="deck-drag-preview" aria-hidden="true" style={{ width: reorder.drag.width, height: reorder.drag.height }}><strong>{liftedDeck.name}</strong><span>{(counts[liftedDeck.id] || 0).toLocaleString()} cards</span></div>}
     {nameModal && <Modal title={nameModal.deck ? 'Rename deck' : 'Create a deck'} close={() => setNameModal(null)}><form onSubmit={e => { e.preventDefault(); if (busy) return; setBusy(true); void run(async () => { try { if (nameModal.deck) { await db.decks.update(nameModal.deck.id, { name: nameModal.name.trim(), updatedAt: Date.now() }); if (active?.id === nameModal.deck.id) setActive({ ...active, name: nameModal.name.trim() }); } else { await createDeck(nameModal.name); } setNameModal(null); } finally { setBusy(false); } }); }}><label>Deck name<input autoFocus required value={nameModal.name} onChange={e => setNameModal({ ...nameModal, name: e.target.value })} placeholder="e.g. Everyday Japanese"/></label><div className="modal-actions"><button type="button" onClick={() => setNameModal(null)}>Cancel</button><button className="primary" disabled={!nameModal.name.trim() || busy}>{nameModal.deck ? 'Save name' : 'Create deck'}</button></div></form></Modal>}
     {deleteTarget && <Modal title="Delete this deck?" close={() => setDeleteTarget(null)}><p>“{deleteTarget.name}” and all its cards will be permanently deleted from this device.</p><div className="modal-actions"><button onClick={() => setDeleteTarget(null)}>Cancel</button><button className="danger" disabled={busy} onClick={() => { setBusy(true); void run(async () => { try { await deleteDeck(deleteTarget.id); if (active?.id === deleteTarget.id) setActive(null); setDeleteTarget(null); setNotice('Deck deleted.'); } finally { setBusy(false); } }); }}>Delete deck</button></div></Modal>}
     {importing && <ImportModal decks={decks} initial={importing.deckId} close={() => setImporting(null)} run={run} done={n => { setImporting(null); setNotice(`Imported ${n.toLocaleString()} cards.`); }}/>}

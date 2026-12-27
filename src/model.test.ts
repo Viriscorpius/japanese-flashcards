@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import Dexie from 'dexie';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { appendCards, cardFace, createDeck, db, defaults, deleteDeck, detectColumns, duplicateDeck, exportBackup, FlashcardDB, mapRows, parseTable, restoreBackup, shuffle, validateBackup } from './model';
+import { appendCards, cardFace, createDeck, db, defaults, deleteDeck, detectColumns, duplicateDeck, exportBackup, FlashcardDB, mapRows, parseTable, restoreBackup, reorderDecks, shuffle, validateBackup } from './model';
 
 beforeEach(async () => { await db.cards.clear(); await db.decks.clear(); await db.settings.clear(); });
 afterAll(() => db.close());
@@ -65,12 +65,13 @@ describe('database and backups', () => {
   it('preserves vocabulary during schema migration', async () => {
     const old = new Dexie('kotoba-migration-test');
     old.version(1).stores({ decks: 'id,name,updatedAt', cards: 'id,deckId,[deckId+sortOrder]', settings: 'id' });
-    await old.table('decks').put({ id: 'old-deck', name: 'Existing words', createdAt: 1, updatedAt: 1 });
+    await old.table('decks').bulkPut([{ id: 'old-deck', name: 'Existing words', createdAt: 1, updatedAt: 1 }, { id: 'other-deck', name: 'Later words', createdAt: 2, updatedAt: 2 }]);
     await old.table('cards').put({ id: 'old-card', deckId: 'old-deck', japanese: '言葉', english: 'Words', romaji: '', sortOrder: 0, createdAt: 1, updatedAt: 1 });
     old.close();
     const upgraded = new FlashcardDB('kotoba-migration-test');
     expect((await upgraded.decks.orderBy('createdAt').toArray())[0].name).toBe('Existing words');
     expect((await upgraded.cards.get('old-card'))?.japanese).toBe('言葉');
+    expect((await upgraded.decks.orderBy('sortOrder').toArray()).map(deck => [deck.id, deck.sortOrder])).toEqual([['old-deck', 0], ['other-deck', 1]]);
     await upgraded.delete();
   });
   it('persists across connections, duplicates independently, and cascades deck deletion', async () => {
@@ -84,6 +85,39 @@ describe('database and backups', () => {
     await deleteDeck(original.id);
     expect(await db.cards.where('deckId').equals(original.id).count()).toBe(0);
     expect(await db.cards.where('deckId').equals(copy.id).count()).toBe(1);
+  });
+  it('keeps a custom deck order across editing, new decks, duplication, filtered moves, and backups', async () => {
+    const a = await createDeck('A'), b = await createDeck('B'), c = await createDeck('C');
+    await reorderDecks([c.id, a.id, b.id]);
+    await db.decks.update(a.id, { name: 'Renamed A', updatedAt: Date.now() });
+    await appendCards(c.id, [{ japanese: '言葉', english: 'Words', romaji: '' }], false);
+    const d = await createDeck('D');
+    const copy = await duplicateDeck(a);
+    const order = async () => (await db.decks.orderBy('sortOrder').toArray()).map(deck => deck.id);
+    expect(await order()).toEqual([c.id, a.id, b.id, d.id, copy.id]);
+    await reorderDecks([b.id, c.id]);
+    expect(await order()).toEqual([b.id, a.id, c.id, d.id, copy.id]);
+    const backup = await exportBackup();
+    await reorderDecks([copy.id, d.id, c.id, a.id, b.id]);
+    await restoreBackup(JSON.parse(JSON.stringify(backup)));
+    const connection = new FlashcardDB();
+    expect((await connection.decks.orderBy('sortOrder').toArray()).map(deck => deck.id)).toEqual([b.id, a.id, c.id, d.id, copy.id]);
+    connection.close();
+    await expect(reorderDecks([a.id, a.id])).rejects.toThrow();
+    await expect(reorderDecks(['missing', a.id])).rejects.toThrow();
+    expect(await order()).toEqual([b.id, a.id, c.id, d.id, copy.id]);
+  });
+  it('restores old backups in their original creation order and rejects invalid ranks', async () => {
+    const earlier = await createDeck('Earlier'), later = await createDeck('Later');
+    await db.decks.update(earlier.id, { createdAt: 1 }); await db.decks.update(later.id, { createdAt: 2 });
+    const backup = await exportBackup();
+    const legacy = { ...backup, decks: backup.decks.map(({ sortOrder, ...deck }) => deck) };
+    await restoreBackup(legacy);
+    expect((await db.decks.orderBy('sortOrder').toArray()).map(deck => deck.name)).toEqual(['Earlier', 'Later']);
+    for (const sortOrder of [-1, 1.5, NaN, Infinity, '0']) {
+      await expect(restoreBackup({ ...backup, decks: [{ ...backup.decks[0], sortOrder }, ...backup.decks.slice(1)] })).rejects.toThrow();
+    }
+    expect(await db.decks.count()).toBe(2);
   });
   it('round-trips decks, cards, drafts, and preferences', async () => {
     const deck = await createDeck('日本語');

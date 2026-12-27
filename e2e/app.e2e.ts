@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Locator, type CDPSession } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 
 async function deckAction(page: Page, name: string) {
@@ -60,6 +60,41 @@ async function cardTouch(page: Page, type: 'touchstart' | 'touchmove' | 'touchen
     Object.defineProperties(event, { touches: { value: type === 'touchend' ? [] : [touch] }, changedTouches: { value: [touch] } });
     element.dispatchEvent(event);
   }, { type, x, y });
+}
+
+async function deckTouch(target: Locator, type: string, x: number, y: number, count = 1) {
+  await target.evaluate((element, { type, x, y, count }) => {
+    const point = { identifier: 1, clientX: x, clientY: y, target: element };
+    const touches = type === 'touchend' || type === 'touchcancel' ? [] : Array.from({ length: count }, (_, index) => ({ ...point, identifier: index + 1 }));
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperties(event, { touches: { value: touches }, changedTouches: { value: [point] } });
+    element.dispatchEvent(event);
+  }, { type, x, y, count });
+}
+
+async function dragDeck(page: Page, from: string, to: string, native: CDPSession | null = null) {
+  const source = page.getByRole('button', { name: from, exact: true });
+  const destination = page.getByRole('button', { name: to, exact: true });
+  const start = (await source.boundingBox())!, end = (await destination.boundingBox())!;
+  const x = start.x + start.width / 2, y = start.y + start.height / 2;
+  const tx = end.x + end.width / 2, ty = end.y + end.height / 2;
+  if (native) await native.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+  else await deckTouch(source, 'touchstart', x, y);
+  await expect(page.locator('.deck-drag-preview')).toBeVisible();
+  for (let step = 1; step <= 5; step++) {
+    const nextX = x + (tx - x) * step / 5, nextY = y + (ty - y) * step / 5;
+    if (native) await native.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: nextX, y: nextY }] });
+    else await deckTouch(source, 'touchmove', nextX, nextY);
+  }
+  await expect(page.locator('.deck-drop-target')).toHaveCount(1);
+  await page.screenshot({ path: `test-results/deck-drag-${test.info().project.name}.png` });
+  if (native) await native.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  else {
+    await deckTouch(source, 'touchend', tx, ty);
+    await source.evaluate(element => element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })));
+  }
+  await expect(page.locator('.deck-drag-preview')).toHaveCount(0);
+  await expect(page.locator('.flashcard')).toHaveCount(0);
 }
 
 const browserErrors = new WeakMap<Page, string[]>();
@@ -253,6 +288,122 @@ test.describe('deck menu dismissal', () => {
       await page.getByRole('button', { name: 'Back to decks', exact: true }).tap();
       await expect(page.locator('.deck-menu[open]')).toHaveCount(0);
     }
+  });
+});
+
+test.describe('deck reordering', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+  test('hold and drag saves deck order in Grid and List, across editing, reload, and filtered moves', async ({ page, context, browserName }) => {
+    await importVocabulary(page);
+    for (const name of ['Second', 'Third', 'Fourth']) {
+      await deckAction(page, 'New deck');
+      await page.getByRole('dialog').getByLabel('Deck name').fill(name);
+      await page.getByRole('dialog').getByRole('button', { name: 'Create deck', exact: true }).click();
+      await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+    }
+    const titles = page.locator('.deck-name');
+    const native = browserName === 'chromium' ? await context.newCDPSession(page) : null;
+    await dragDeck(page, 'Everyday Japanese', 'Fourth', native);
+    const gridOrder = ['Second', 'Third', 'Fourth', 'Everyday Japanese'];
+    await expect(titles).toHaveText(gridOrder);
+    await page.reload();
+    await expect(titles).toHaveText(gridOrder);
+    await editDeck(page, 'Everyday Japanese');
+    await page.getByLabel('english row 1', { exact: true }).fill('Updated statistics');
+    await page.getByRole('button', { name: 'Back to decks' }).click();
+    await expect(titles).toHaveText(gridOrder);
+    await page.getByRole('button', { name: 'Deck view', exact: true }).click();
+    await page.getByRole('button', { name: 'List view', exact: true }).click();
+    await expect(page.locator('.deck-grid')).toHaveClass(/deck-list/);
+    await dragDeck(page, 'Fourth', 'Second', native);
+    const listOrder = ['Fourth', 'Second', 'Third', 'Everyday Japanese'];
+    await expect(titles).toHaveText(listOrder);
+    await page.reload();
+    await expect(page.locator('.deck-grid')).toHaveClass(/deck-list/);
+    await expect(titles).toHaveText(listOrder);
+    await deckAction(page, 'New deck');
+    await page.getByRole('dialog').getByLabel('Deck name').fill('Fifth');
+    await page.getByRole('dialog').getByRole('button', { name: 'Create deck', exact: true }).click();
+    await expect(titles).toHaveText([...listOrder, 'Fifth']);
+    await page.getByLabel('Options for Second', { exact: true }).click();
+    await page.getByRole('button', { name: 'Duplicate', exact: true }).click();
+    await expect(titles).toHaveText([...listOrder, 'Fifth', 'Second (copy)']);
+    await page.getByLabel('Search decks').fill('Second');
+    await dragDeck(page, 'Second (copy)', 'Second', native);
+    await expect(titles).toHaveText(['Second (copy)', 'Second']);
+    await page.getByLabel('Search decks').fill('');
+    const finalOrder = ['Fourth', 'Second (copy)', 'Third', 'Everyday Japanese', 'Fifth', 'Second'];
+    await expect(titles).toHaveText(finalOrder);
+    await page.getByRole('button', { name: 'Fourth', exact: true }).press('Alt+ArrowDown');
+    await expect(titles).toHaveText(['Second (copy)', 'Fourth', ...finalOrder.slice(2)]);
+    await page.getByRole('button', { name: 'Fourth', exact: true }).press('Alt+ArrowUp');
+    await expect(titles).toHaveText(finalOrder);
+    await page.reload();
+    await expect(titles).toHaveText(finalOrder);
+  });
+
+  test('scrolling, cancellation, multi-touch and menus do not accidentally reorder; dragging can auto-scroll', async ({ page, context, browserName }) => {
+    await importVocabulary(page);
+    await page.getByLabel('Options for Everyday Japanese', { exact: true }).click();
+    await page.getByRole('button', { name: 'Duplicate', exact: true }).click();
+    await expect(page.locator('.deck')).toHaveCount(2);
+    const source = page.getByRole('button', { name: 'Everyday Japanese', exact: true });
+    const box = (await source.boundingBox())!;
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    const order = await page.locator('.deck').evaluateAll(elements => elements.map(el => (el as HTMLElement).dataset.deckId));
+    await deckTouch(source, 'touchstart', x, y);
+    await deckTouch(source, 'touchmove', x, y + 60);
+    await page.waitForTimeout(500);
+    await expect(page.locator('.deck-drag-preview')).toHaveCount(0);
+    await deckTouch(source, 'touchend', x, y + 60);
+    for (const cancel of ['touchcancel', 'multitouch', 'escape', 'outside', 'resize']) {
+      await deckTouch(source, 'touchstart', x, y);
+      await expect(page.locator('.deck-drag-preview')).toBeVisible();
+      if (cancel === 'touchcancel') await deckTouch(source, 'touchcancel', x, y);
+      if (cancel === 'multitouch') await deckTouch(source, 'touchstart', x, y, 2);
+      if (cancel === 'escape') await page.keyboard.press('Escape');
+      if (cancel === 'outside') await deckTouch(source, 'touchend', 0, 0);
+      if (cancel === 'resize') await page.setViewportSize({ width: 390, height: 843 });
+      await expect(page.locator('.deck-drag-preview')).toHaveCount(0);
+      await deckTouch(source, 'touchend', x, y);
+      expect(await page.locator('.deck').evaluateAll(elements => elements.map(el => (el as HTMLElement).dataset.deckId))).toEqual(order);
+    }
+    // A fresh tap after cancellation still opens the deck.
+    await source.tap();
+    await expect(page.locator('.flashcard')).toBeVisible();
+    await page.getByRole('button', { name: 'Back to decks', exact: true }).tap();
+    const menu = page.getByLabel('Options for Everyday Japanese', { exact: true });
+    const menuBox = (await menu.boundingBox())!;
+    await deckTouch(menu, 'touchstart', menuBox.x + 20, menuBox.y + 20);
+    await page.waitForTimeout(500);
+    await expect(page.locator('.deck-drag-preview')).toHaveCount(0);
+    await deckTouch(menu, 'touchend', menuBox.x + 20, menuBox.y + 20);
+    for (let index = 0; index < 16; index++) {
+      await menu.click();
+      await page.getByRole('button', { name: 'Duplicate', exact: true }).click();
+      await expect(page.locator('.deck')).toHaveCount(index + 3);
+    }
+    const saved = await page.locator('.deck').evaluateAll(elements => elements.map(el => (el as HTMLElement).dataset.deckId));
+    if (browserName === 'chromium') {
+      const native = await context.newCDPSession(page);
+      await native.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+      await native.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - 40 }] });
+      await native.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - 95 }] });
+      await native.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await expect.poll(() => page.locator('.collection').evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+      await expect(page.locator('.deck-drag-preview')).toHaveCount(0);
+      // Stop any scroll momentum before the following hold gesture.
+      await page.locator('.collection').evaluate(el => { el.scrollTop = 0; });
+      await expect.poll(() => page.locator('.collection').evaluate(el => el.scrollTop)).toBe(0);
+    }
+    await deckTouch(source, 'touchstart', x, y);
+    await expect(page.locator('.deck-drag-preview')).toBeVisible();
+    const list = (await page.locator('.collection').boundingBox())!;
+    await deckTouch(source, 'touchmove', list.x + list.width / 2, list.y + list.height - 10);
+    await expect.poll(() => page.locator('.collection').evaluate(el => el.scrollTop)).toBeGreaterThan(100);
+    await deckTouch(source, 'touchcancel', x, y);
+    expect(await page.locator('.deck').evaluateAll(elements => elements.map(el => (el as HTMLElement).dataset.deckId))).toEqual(saved);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
   });
 });
 

@@ -156,3 +156,12 @@
 - Added touch coverage for all six options in Grid and List views, checking dialog actions, downloads, duplication, and editor navigation. Updated existing workflows to reopen the menu between actions.
 - Validation: TypeScript and production build passed; all 16 affected Edge/WebKit browser checks passed, including every menu action in both layouts, outside taps, bounds, search, scrolling, and offline use. Physical iPhone testing is not claimed.
 - User approved publication. Commit `f99e739` deployed successfully in GitHub Actions run `52181875070`. Build and deploy jobs passed; verified the deployed commit, public HTTP 200 response, and deck menu button-selection handler that closes the containing details element in the live JavaScript bundle.
+
+
+## Hold-and-drag deck ordering
+- Added a 450 ms hold gesture on deck tiles/names in Grid and List views. A lifted preview follows the finger, the destination is highlighted, and edge dragging auto-scrolls the deck list. Releasing saves the move; short taps still open decks and ordinary swipes still scroll.
+- Cancelled drags, early movement, multi-touch, Escape, window resizing, and leaving the page do not reorder. Menu controls are excluded from dragging, and drag compatibility clicks are suppressed. Desktop mouse holds and Alt+Up/Down on a focused deck name also reorder without adding visible controls.
+- Added a stored deck rank and database version 3 migration that preserves the existing creation order. Reorders save atomically; editing/studying/reloading keep the order. New/import-created/duplicated decks append at the end. Filtered reordering replaces only visible decks' original slots.
+- JSON backups include the custom order. Old backups restore in their original creation order; invalid ranks are rejected before replacing stored data. Updated README instructions.
+- Validation: TypeScript, production build, all 13 unit tests, and all 38 Edge/WebKit browser cases passed. Coverage includes database migration and legacy backups, full/filtered ordering, reload/edit/backup persistence, appending new decks, native Chromium touch dragging and normal scrolling, WebKit gesture events, cancellation/multi-touch, edge auto-scroll, keyboard ordering, existing menu/study/backup/offline flows, and drag preview screenshots. Initial gesture-test timing was corrected to wait for asynchronous view/deck updates before measuring coordinates. Physical iPhone testing is not claimed.
+- Public deployment awaits user approval, as required by the original project brief.

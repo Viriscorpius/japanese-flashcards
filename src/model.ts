@@ -1,7 +1,7 @@
 import Dexie, { type Table } from 'dexie';
 import Papa from 'papaparse';
 
-export interface Deck { id: string; name: string; createdAt: number; updatedAt: number }
+export interface Deck { id: string; name: string; createdAt: number; updatedAt: number; sortOrder?: number }
 export interface Vocabulary { japanese: string; english: string; romaji: string }
 export interface Card extends Vocabulary { id: string; deckId: string; sortOrder: number; createdAt: number; updatedAt: number }
 export interface Settings {
@@ -17,25 +17,44 @@ export class FlashcardDB extends Dexie {
     super(name);
     this.version(1).stores({ decks: 'id,name,updatedAt', cards: 'id,deckId,[deckId+sortOrder]', settings: 'id' });
     this.version(2).stores({ decks: 'id,name,createdAt,updatedAt' });
+    this.version(3).stores({ decks: 'id,name,createdAt,updatedAt,sortOrder' }).upgrade(async transaction => {
+      const decks = await transaction.table<Deck, string>('decks').orderBy('createdAt').toArray();
+      await transaction.table<Deck, string>('decks').bulkPut(decks.map((deck, sortOrder) => ({ ...deck, sortOrder })));
+    });
   }
 }
 export const db = new FlashcardDB();
 export const uid = () => crypto.randomUUID();
 export async function createDeck(name: string) {
-  const deck: Deck = { id: uid(), name: name.trim(), createdAt: Date.now(), updatedAt: Date.now() };
-  if (!deck.name) throw new Error('Enter a deck name.');
-  await db.decks.add(deck); return deck;
+  return db.transaction('rw', db.decks, async () => {
+    const last = await db.decks.orderBy('sortOrder').last();
+    const deck: Deck = { id: uid(), name: name.trim(), createdAt: Date.now(), updatedAt: Date.now(), sortOrder: (last?.sortOrder ?? -1) + 1 };
+    if (!deck.name) throw new Error('Enter a deck name.');
+    await db.decks.add(deck); return deck;
+  });
+}
+export async function reorderDecks(ids: string[]) {
+  await db.transaction('rw', db.decks, async () => {
+    const current = await db.decks.orderBy('sortOrder').toArray();
+    const selected = new Set(ids);
+    if (selected.size !== ids.length || ids.some(id => !current.some(deck => deck.id === id))) throw new Error('The deck collection changed. Please try again.');
+    const byId = new Map(current.map(deck => [deck.id, deck]));
+    let position = 0;
+    // Unlisted (filtered-out or newly created) decks keep their places.
+    const ordered = current.map(deck => selected.has(deck.id) ? byId.get(ids[position++])! : deck);
+    await db.decks.bulkPut(ordered.map((deck, sortOrder) => ({ ...deck, sortOrder })));
+  });
 }
 export async function deleteDeck(id: string) {
   await db.transaction('rw', db.decks, db.cards, async () => { await db.cards.where('deckId').equals(id).delete(); await db.decks.delete(id); });
 }
 export async function duplicateDeck(deck: Deck) {
-  const now = Date.now(); const copy = { ...deck, id: uid(), name: `${deck.name} (copy)`, createdAt: now, updatedAt: now };
-  await db.transaction('rw', db.decks, db.cards, async () => {
+  return db.transaction('rw', db.decks, db.cards, async () => {
+    const copy = await createDeck(`${deck.name} (copy)`);
     const cards = await db.cards.where('deckId').equals(deck.id).toArray();
-    await db.decks.add(copy);
-    await db.cards.bulkAdd(cards.map(c => ({ ...c, id: uid(), deckId: copy.id, createdAt: now, updatedAt: now })));
-  }); return copy;
+    await db.cards.bulkAdd(cards.map(c => ({ ...c, id: uid(), deckId: copy.id, createdAt: copy.createdAt, updatedAt: copy.updatedAt })));
+    return copy;
+  });
 }
 export const fingerprint = (v: Vocabulary) => JSON.stringify([v.japanese.trim(), v.english.trim(), v.romaji.trim()]);
 export async function appendCards(deckId: string, rows: Vocabulary[], skipDuplicates: boolean) {
@@ -101,6 +120,7 @@ export function validateBackup(value: unknown): Backup {
   const time = (x: unknown) => typeof x === 'number' && Number.isFinite(x) && x >= 0;
   for (const d of b.decks) {
     if (!d || !str(d.id) || !d.id || ids.has(d.id) || !str(d.name) || !d.name.trim() || !time(d.createdAt) || !time(d.updatedAt)) return fail();
+    if (d.sortOrder !== undefined && (!Number.isSafeInteger(d.sortOrder) || d.sortOrder < 0)) return fail();
     ids.add(d.id);
   }
   for (const c of b.cards) {
@@ -121,7 +141,8 @@ export async function restoreBackup(value: unknown) {
   const b = validateBackup(value);
   await db.transaction('rw', db.decks, db.cards, db.settings, async () => {
     await db.decks.clear(); await db.cards.clear(); await db.settings.clear();
-    await db.decks.bulkAdd(b.decks); await db.cards.bulkAdd(b.cards); await db.settings.bulkAdd(b.settings);
+    const ordered = [...b.decks].sort((a, c) => (a.sortOrder ?? a.createdAt) - (c.sortOrder ?? c.createdAt) || a.createdAt - c.createdAt || a.id.localeCompare(c.id));
+    await db.decks.bulkAdd(ordered.map((deck, sortOrder) => ({ ...deck, sortOrder }))); await db.cards.bulkAdd(b.cards); await db.settings.bulkAdd(b.settings);
   });
 }
 export function download(name: string, content: string, type: string) {
