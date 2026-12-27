@@ -34,7 +34,7 @@ The production preview is available at `http://localhost:4173`. Use this build t
 
 ## Decks and editing
 
-Create a deck, then choose **Edit**. Edit cells directly; changes save after a short typing pause and immediately when you leave the cell. Wait for **All changes saved** before closing or reloading the app. Add a row and paste a rectangular selection from Excel or Google Sheets into its Japanese cell. Pasting fills across and down and creates rows as needed. You can paste starting in any column. Search vocabulary, select rows to delete, and use the arrows to reorder cards. The editor renders 100 matching rows at a time; **Show next 100 rows** reveals more without limiting storage.
+Open the three-dot **Deck actions** menu at the top right and choose **New deck**, then choose **Edit**. The title, search, and menu stay in place while the deck list scrolls. Edit cells directly; changes save after a short typing pause and immediately when you leave the cell. Wait for **All changes saved** before closing or reloading the app. Add a row and paste a rectangular selection from Excel or Google Sheets into its Japanese cell. Pasting fills across and down and creates rows as needed. You can paste starting in any column. Search vocabulary, select rows to delete, and use the arrows to reorder cards. The editor renders 100 matching rows at a time; **Show next 100 rows** reveals more without limiting storage.
 
 Japanese and English are required for study. Incomplete editor rows remain saved as drafts until completed; Romaji is optional. Deck options provide rename, duplicate, import, CSV export, and confirmed deletion.
 
@@ -50,7 +50,7 @@ Japanese,English,Romaji
 ```
 
 1. On Windows, prepare your spreadsheet and choose **CSV UTF-8** when saving from Excel. Save to iCloud Drive or transfer the file to your iPhone.
-2. In Kotoba choose **Import vocabulary**, and select a destination deck or enter a new deck name.
+2. In Kotoba open **Deck actions (⋯)** and choose **Import vocabulary**, and select a destination deck or enter a new deck name.
 3. Choose the file. On iPhone the native picker provides access to Files, including iCloud Drive. Alternatively paste copied spreadsheet cells and choose **Preview vocabulary**.
 4. Confirm whether the first row contains headers. Recognized Japanese/English/Romaji headers are detected automatically; other headers and column orders can be mapped manually. Choose **Not included** for absent Romaji.
 5. Review the preview and number of valid rows. Rows without Japanese or English are excluded, with the skipped count displayed.
@@ -64,7 +64,7 @@ Exported CSV has a UTF-8 BOM for Excel compatibility. Export preserves vocabular
 
 The study screen has a small header with a back arrow, deck title, card count, and three-dot **Study options** button at the top right. The flashcard fills the remaining space, with no visible front/back labels, navigation buttons, restart controls, or shortcut hints.
 
-While a deck is open, the study viewport stays fixed and does not scroll or pass overscroll to the underlying page. Long sentences can still scroll inside the card. The header and top safe area use a solid background, with no application blur. Returning to Decks restores the previous page position and normal scrolling.
+While a deck is open, the study viewport stays fixed and does not scroll or pass overscroll to the underlying page. Long sentences can still scroll inside the card. The header and top safe area use a solid background, with no application blur. Returning to Decks restores the previous position in the scrollable deck list.
 
 Tap the card to flip. On a touch screen, swipe left across the card for Next and right for Previous. Swipes follow the current ordered or shuffled sequence and reveal each new card's question. Vertical gestures scroll long cards; small movements, diagonal/vertical drags, cancelled gestures, and multi-finger gestures do not navigate. The last left swipe opens the completion screen. Space flips, and left/right arrows navigate on desktop. Shortcuts pause while editing text, using a select, or a dialog or study menu is open. Enter also flips a focused flashcard.
 

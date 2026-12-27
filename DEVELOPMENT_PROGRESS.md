@@ -109,3 +109,11 @@
 - Softened settling to a 280 ms easing curve and added back-face compositing hints. Reduced-motion handling and the fixed page remain intact.
 - Validation: TypeScript and production build passed; all 14 affected Edge/WebKit gesture, study, viewport, long-text, and reduced-motion checks passed. Extended finger-tracking coverage with a burst of touch samples. No physical iPhone frame-rate measurement or hardware testing is claimed.
 - User approved publication. Commit `21dc4f5` deployed successfully in GitHub Actions run `52108346393`. Build and deploy jobs passed; verified the deployed commit, public HTTP 200 response, live swipe-animation bundle, and minified 280 ms softer easing in the public stylesheet.
+
+
+## Compact, stationary Decks header
+- Moved New deck and Import vocabulary into a three-dot Deck actions menu at the top right. Removed the separate creation tile and toolbar; the header now contains the title/count, search, and menu.
+- Kept the header and navigation stationary while only the deck list scrolls. Returning from study or editing restores the list position; searching resets it to the top. Other screens retain their normal scrolling.
+- The menu supports Escape and outside-tap dismissal with focus returned to its trigger. Updated creation/import browser flows and added menu and fixed-header coverage.
+- Validation: TypeScript and production build passed. All 24 existing Edge/WebKit browser cases passed; the two new menu cases passed after correcting their test selector for the import dialog heading. Inspected desktop/mobile Decks and mobile menu screenshots. Physical iPhone testing is not claimed.
+- Public deployment awaits user approval, as required by the original project brief.

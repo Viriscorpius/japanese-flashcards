@@ -33,6 +33,10 @@ function App() {
   const settings = preferences || defaults;
   const [screen, setScreen] = useState<Screen>('decks');
   const studyReturnScroll = useRef(0);
+  const deckList = useRef<HTMLElement>(null);
+  const deckListScroll = useRef(0);
+  const deckMenuButton = useRef<HTMLButtonElement>(null);
+  const [deckMenuOpen, setDeckMenuOpen] = useState(false);
   const [active, setActive] = useState<Deck | null>(null);
   const [search, setSearch] = useState('');
   const [notice, setNotice] = useState(''); const [error, setError] = useState('');
@@ -45,6 +49,19 @@ function App() {
     try { await work(); } catch (e) { setError(e instanceof Error ? e.message : 'Operation failed. Please try again.'); }
   }, []);
   useEffect(() => { document.documentElement.dataset.theme = settings.theme; }, [settings.theme]);
+  useLayoutEffect(() => {
+    if (screen !== 'decks') return;
+    document.documentElement.classList.add('decks-open');
+    window.scrollTo(0, 0);
+    if (deckList.current) deckList.current.scrollTop = deckListScroll.current;
+    return () => document.documentElement.classList.remove('decks-open');
+  }, [screen]);
+  useEffect(() => {
+    if (!deckMenuOpen) return;
+    const dismiss = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); setDeckMenuOpen(false); deckMenuButton.current?.focus(); } };
+    document.addEventListener('keydown', dismiss);
+    return () => document.removeEventListener('keydown', dismiss);
+  }, [deckMenuOpen]);
   useLayoutEffect(() => {
     if (screen !== 'study' || !active) return;
     const previousScroll = studyReturnScroll.current;
@@ -59,9 +76,9 @@ function App() {
   }, [screen, active?.id]);
   useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(''), 6500); return () => clearTimeout(t); }, [notice]);
   const updateSettings = (patch: Partial<Settings>) => run(async () => { await db.transaction('rw', db.settings, async () => { const current = await db.settings.get('preferences') || defaults; await db.settings.put({ ...current, ...patch }); }); });
-  const navigate = (view: Screen) => { if (view === 'study' && screen !== 'study') studyReturnScroll.current = window.scrollY; setScreen(view); };
-  const open = (view: Screen, deck?: Deck) => { if (view === 'study') studyReturnScroll.current = window.scrollY; if (deck) setActive(deck); setScreen(view); };
-  return <div className={`app ${screen === 'study' ? 'studying' : ''}`}>
+  const navigate = (view: Screen) => { if (screen === 'decks' && deckList.current) deckListScroll.current = deckList.current.scrollTop; if (view === 'study' && screen !== 'study') studyReturnScroll.current = window.scrollY; setDeckMenuOpen(false); setScreen(view); };
+  const open = (view: Screen, deck?: Deck) => { if (deck) setActive(deck); navigate(view); };
+  return <div className={`app ${screen === 'study' ? 'studying' : screen === 'decks' ? 'browsing-decks' : ''}`}>
     <aside className="sidebar"><a href="#" className="brand" onClick={e => { e.preventDefault(); setScreen('decks'); }}><span className="brand-mark" lang="ja">言</span><span>kotoba<span className="brand-sub">JAPANESE FLASHCARDS</span></span></a>
       <nav aria-label="Main navigation">{(['decks', 'study', 'settings'] as const).map(tab => <button key={tab} aria-label={tab[0].toUpperCase() + tab.slice(1)} className={screen === tab || (tab === 'decks' && screen === 'editor') ? 'nav active' : 'nav'} onClick={() => navigate(tab)}><Icon name={tab}/><span>{tab[0].toUpperCase() + tab.slice(1)}</span>{tab === 'decks' && <span className="nav-count">{decks.length}</span>}</button>)}</nav>
       <div className="sidebar-foot"><span className="local-dot"/> Stored on this device</div>
@@ -71,12 +88,23 @@ function App() {
       {error && <div role="alert" className="banner error">{error}<button onClick={() => setError('')}>Dismiss</button></div>}
       {notice && <div role="status" className="toast">{notice}</div>}
       {screen === 'decks' && <>
-        <header className="deck-toolbar"><div className="head-actions"><button className="secondary" onClick={() => setImporting({ deckId: '' })}><Icon name="upload"/>Import vocabulary</button><button className="primary" onClick={() => setNameModal({ name: '' })}><Icon name="plus"/>New deck</button></div></header>
-        <section className="collection"><div className="section-bar"><h2>My decks <span className="badge">{decks.length}</span></h2><label className="search"><Icon name="search"/><input aria-label="Search decks" value={search} onChange={e => setSearch(e.target.value)} placeholder="Find a deck…"/></label></div>
+        <header className="decks-header">
+          <h1>Decks <span className="badge">{decks.length}</span></h1>
+          <label className="search"><Icon name="search"/><input aria-label="Search decks" value={search} onChange={event => { deckListScroll.current = 0; if (deckList.current) deckList.current.scrollTop = 0; setSearch(event.target.value); }} placeholder="Find a deck…"/></label>
+          {deckMenuOpen && <button className="deck-menu-backdrop" aria-label="Close deck actions" tabIndex={-1} onClick={() => { setDeckMenuOpen(false); deckMenuButton.current?.focus(); }}/>}
+          <div className="decks-menu">
+            <button ref={deckMenuButton} className="icon-button" aria-label="Deck actions" title="Deck actions" aria-expanded={deckMenuOpen} aria-controls="deck-actions" onClick={() => setDeckMenuOpen(open => !open)}><Icon name="more"/></button>
+            {deckMenuOpen && <div className="decks-menu-panel" id="deck-actions" role="group" aria-label="Deck actions">
+              <button onClick={() => { setDeckMenuOpen(false); setNameModal({ name: '' }); }}><Icon name="plus"/>New deck</button>
+              <button onClick={() => { setDeckMenuOpen(false); setImporting({ deckId: '' }); }}><Icon name="upload"/>Import vocabulary</button>
+            </div>}
+          </div>
+        </header>
+        <section ref={deckList} className="collection" aria-label="Deck list" onScroll={event => { deckListScroll.current = event.currentTarget.scrollTop; }}>
           {!decks.length ? <div className="empty"><p>No decks yet.</p></div> : <div className="deck-grid">{decks.filter(d => d.name.toLocaleLowerCase().includes(search.toLocaleLowerCase())).map((deck, i) => <article className="deck" key={deck.id}>
             <div className="deck-top"><span className="deck-symbol" lang="ja">{['言', '学', '文', '読'][i % 4]}</span><details className="deck-menu"><summary aria-label={`Options for ${deck.name}`}><Icon name="more"/></summary><div className="menu-content"><button onClick={() => setNameModal({ deck, name: deck.name })}>Rename</button><button onClick={() => void run(async () => { await duplicateDeck(deck); setNotice('Deck duplicated.'); })}>Duplicate</button><button onClick={() => setImporting({ deckId: deck.id })}>Import into deck</button><button onClick={() => void run(() => exportDeck(deck))}>Export CSV</button><button className="danger-text" onClick={() => setDeleteTarget(deck)}>Delete deck</button></div></details></div>
             <h3>{deck.name}</h3><p className="deck-count">{(counts[deck.id] || 0).toLocaleString()} cards</p><div className="deck-actions"><button className="study-deck" onClick={() => open('study', deck)}>Study deck<Icon name="arrow" size={17}/></button><button className="edit-button" onClick={() => open('editor', deck)}>Edit</button></div>
-          </article>)}<button className="new-deck-tile" onClick={() => setNameModal({ name: '' })}><span><Icon name="plus" size={26}/></span>Create a new deck</button></div>}
+          </article>)}</div>}
           {decks.length > 0 && !decks.some(d => d.name.toLowerCase().includes(search.toLowerCase())) && <p className="muted">No decks match your search.</p>}
         </section>
       </>}

@@ -1,6 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 
+async function deckAction(page: Page, name: string) {
+  const trigger = page.getByRole('button', { name: 'Deck actions', exact: true });
+  if (await trigger.getAttribute('aria-expanded') !== 'true') await trigger.click();
+  await page.getByRole('group', { name: 'Deck actions' }).getByRole('button', { name, exact: true }).click();
+}
+
 async function toggleStudyOption(page: Page, name: string) {
   const trigger = page.getByRole('button', { name: 'Study options', exact: true });
   if (await trigger.getAttribute('aria-expanded') !== 'true') await trigger.click();
@@ -58,7 +64,7 @@ test.afterEach(async ({ page }) => { expect(browserErrors.get(page)).toEqual([])
 
 async function importVocabulary(page: Page) {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Import vocabulary', exact: true }).click();
+  await deckAction(page, 'Import vocabulary');
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('New deck name').fill('Everyday Japanese');
   await dialog.getByLabel('Or paste spreadsheet data').fill('Japanese\tEnglish\tRomaji\n統計\tStatistics\tToukei\n傾向\tTrend\tKeikou\n取り組む\tTo tackle\tTorikumu');
@@ -67,6 +73,31 @@ async function importVocabulary(page: Page) {
   await dialog.getByRole('button', { name: 'Confirm import' }).click();
   await expect(page.getByRole('status')).toHaveText('Imported 3 cards.');
 }
+
+test('Deck actions keeps creation and import in a dismissible menu', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  const trigger = page.getByRole('button', { name: 'Deck actions', exact: true });
+  const panel = page.getByRole('group', { name: 'Deck actions' });
+  await expect(page.getByRole('button', { name: 'New deck', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Import vocabulary', exact: true })).toHaveCount(0);
+  await trigger.click();
+  await expect(panel.getByRole('button')).toHaveCount(2);
+  await page.screenshot({ path: `test-results/mobile-deck-actions-${test.info().project.name}.png` });
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await page.getByRole('button', { name: 'Close deck actions', exact: true }).click({ position: { x: 10, y: 400 } });
+  await expect(panel).toHaveCount(0);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await deckAction(page, 'New deck');
+  await page.getByRole('dialog').getByLabel('Deck name').fill('Menu deck');
+  await page.getByRole('dialog').getByRole('button', { name: 'Create deck', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Menu deck', exact: true })).toBeVisible();
+  await deckAction(page, 'Import vocabulary');
+  await expect(page.getByRole('dialog').getByRole('heading', { name: 'Import vocabulary', exact: true })).toBeVisible();
+});
 
 test('deck lifecycle, spreadsheet editing, mapping, duplicate import, and persistence', async ({ page }) => {
   await importVocabulary(page);
@@ -97,7 +128,7 @@ test('deck lifecycle, spreadsheet editing, mapping, duplicate import, and persis
   await copy.getByRole('button', { name: 'Delete deck' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Delete deck' }).click();
   await expect(page.getByRole('heading', { name: 'Everyday Japanese (copy)', exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Import vocabulary', exact: true }).click();
+  await deckAction(page, 'Import vocabulary');
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('1. Destination deck').selectOption({ label: 'Everyday Japanese' });
   await dialog.getByLabel('Or paste spreadsheet data').fill('English,Japanese,Romaji\nStatistical data,統計,Toukei\nStatistics,統計,Toukei');
@@ -109,7 +140,7 @@ test('deck lifecycle, spreadsheet editing, mapping, duplicate import, and persis
 
 test('file import with manual mapping, CSV export, rename, search, and bulk deletion', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Import vocabulary', exact: true }).click();
+  await deckAction(page, 'Import vocabulary');
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('New deck name').fill('File import');
   await dialog.getByLabel('2. Choose a CSV or TSV file').setInputFiles({ name: 'words.csv', mimeType: 'text/csv', buffer: Buffer.from('\uFEFFNo,Meaning,Term,Reading\r\n1,"A trend, tendency",傾向,Keikou\r\n2,Statistics,統計,Toukei') });
@@ -220,7 +251,7 @@ test('study options stay in the menu and dismiss without flipping the card', asy
 test.describe('touch navigation', () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
 
-  test('study viewport stays fixed and returning to Decks restores normal scrolling', async ({ page }) => {
+  test('Decks header and study viewport stay fixed and deck list position is restored', async ({ page }) => {
     await importVocabulary(page);
     const originalOptions = page.getByLabel('Options for Everyday Japanese', { exact: true });
     await originalOptions.click();
@@ -229,9 +260,13 @@ test.describe('touch navigation', () => {
       await expect(page.locator('.deck')).toHaveCount(i + 2);
     }
     await originalOptions.click();
+    const deckHeader = page.locator('.decks-header');
+    const headerTop = (await deckHeader.boundingBox())!.y;
     const study = page.locator('.deck').last().getByRole('button', { name: 'Study deck', exact: true });
     await study.scrollIntoViewIfNeeded();
-    const savedScroll = await page.evaluate(() => window.scrollY);
+    const savedScroll = await page.locator('.collection').evaluate(el => el.scrollTop);
+    expect((await deckHeader.boundingBox())!.y).toBe(headerTop);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
     expect(savedScroll).toBeGreaterThan(0);
     await study.click();
     await expect(page.locator('html')).toHaveClass(/study-open/);
@@ -258,8 +293,13 @@ test.describe('touch navigation', () => {
     await page.screenshot({ path: 'test-results/mobile-study-stable.png', fullPage: true });
     await page.getByRole('button', { name: 'Back to decks', exact: true }).click();
     await expect(page.locator('html')).not.toHaveClass(/study-open/);
+    await expect(page.locator('html')).toHaveClass(/decks-open/);
+    await expect(page.locator('body')).toHaveCSS('position', 'fixed');
+    await expect.poll(() => page.locator('.collection').evaluate(el => el.scrollTop)).toBe(savedScroll);
+    expect((await deckHeader.boundingBox())!.y).toBe(headerTop);
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await expect(page.locator('html')).not.toHaveClass(/decks-open|study-open/);
     await expect(page.locator('body')).toHaveCSS('position', 'static');
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(savedScroll);
   });
 
   test('left swipes advance and right swipes retrace ordered and random decks', async ({ page, context, browserName }) => {
@@ -468,7 +508,7 @@ test('mobile layouts and offline cached app survive reload and editing', async (
   expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('button', { name: 'Back to decks' }).click();
-  await page.getByRole('button', { name: 'New deck', exact: true }).click();
+  await deckAction(page, 'New deck');
   await page.getByRole('dialog').getByLabel('Deck name').fill('Offline deck');
   await page.getByRole('dialog').getByRole('button', { name: 'Create deck' }).click();
   await expect(page.getByRole('heading', { name: 'Offline deck', exact: true })).toBeVisible();
