@@ -188,6 +188,50 @@ test('deck options stay inside the visible list in either grid column', async ({
   }
 });
 
+test.describe('deck menu dismissal', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+  test('outside taps dismiss deck menus without blocking the tapped control', async ({ page }) => {
+    await importVocabulary(page);
+    const first = page.locator('.deck').first();
+    await first.locator('summary').tap();
+    await first.getByRole('button', { name: 'Duplicate', exact: true }).tap();
+    await expect(page.locator('.deck')).toHaveCount(2);
+    await first.locator('summary').tap();
+    for (const view of ['grid', 'list']) {
+      await page.getByRole('button', { name: 'Deck view', exact: true }).tap();
+      await page.getByRole('button', { name: view === 'list' ? 'List view' : 'Grid view', exact: true }).tap();
+      const firstMenu = first.locator('details');
+      const secondMenu = page.locator('.deck').nth(1).locator('details');
+      await first.locator('summary').tap();
+      await expect(firstMenu).toHaveAttribute('open', '');
+      const list = (await page.locator('.collection').boundingBox())!;
+      await page.touchscreen.tap(list.x + list.width - 4, list.y + list.height - 20);
+      await expect(firstMenu).not.toHaveAttribute('open');
+      await first.locator('summary').tap();
+      await page.getByLabel('Search decks').tap();
+      await expect(firstMenu).not.toHaveAttribute('open');
+      await expect(page.getByLabel('Search decks')).toBeFocused();
+      await secondMenu.locator('summary').tap();
+      await first.locator('summary').tap();
+      await expect(secondMenu).not.toHaveAttribute('open');
+      await expect(firstMenu).toHaveAttribute('open', '');
+      await page.keyboard.press('Escape');
+      await expect(firstMenu).not.toHaveAttribute('open');
+      await expect(first.locator('summary')).toBeFocused();
+      await first.locator('summary').tap();
+      await first.getByRole('button', { name: 'Rename', exact: true }).tap();
+      await expect(page.getByRole('dialog').getByLabel('Deck name')).toHaveValue('Everyday Japanese');
+      await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).tap();
+      await expect(firstMenu).not.toHaveAttribute('open');
+      await first.locator('summary').tap();
+      await page.locator('.deck').nth(1).locator('.deck-name').tap();
+      await expect(page.locator('.flashcard')).toContainText('統計');
+      await page.getByRole('button', { name: 'Back to decks', exact: true }).tap();
+      await expect(page.locator('.deck-menu[open]')).toHaveCount(0);
+    }
+  });
+});
+
 test('deck lifecycle, spreadsheet editing, mapping, duplicate import, and persistence', async ({ page }) => {
   await importVocabulary(page);
   await expect(page.getByRole('button', { name: 'Study deck', exact: true })).toHaveCount(0);

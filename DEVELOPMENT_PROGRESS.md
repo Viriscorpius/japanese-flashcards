@@ -141,3 +141,11 @@
 - Added regression coverage for both cards at 320, 390, 760, and 1440 pixels, checking menu horizontal bounds and hit-testing all actions for usability.
 - Validation: TypeScript and production build passed; all 10 affected Edge/WebKit checks passed, covering the new bounds regression, List/Grid switching, deck lifecycle/editing, import/export, and mobile/offline use. Inspected the left-column mobile menu screenshot. Physical iPhone testing is not claimed.
 - User approved publication. Commit `57d7e4e` deployed successfully in GitHub Actions run `52180464585`. Build and deploy jobs passed; verified the deployed commit, public HTTP 200 response, card-relative menu anchoring, and tile-width-constrained panel CSS in the live stylesheet.
+
+
+## Dismiss deck menus with outside taps
+- Added a document pointer handler on Decks that closes open deck options when tapping outside them, without preventing the tapped control's normal action. Tapping another deck menu closes the previous one.
+- Kept clicks inside a deck menu available for its actions. Escape also dismisses an open deck menu and returns focus to its trigger; handlers are removed when leaving Decks.
+- Added touch regression coverage in Grid and List views for blank space, Search focus, switching menus, Escape, Rename, and opening another deck.
+- Validation: TypeScript and production build passed. All 12 existing affected Edge/WebKit browser checks passed; the two new touch-dismissal cases passed after adjusting the test to switch menus using visible triggers in List view. Verified outside taps, preserved Search focus/navigation, actions inside the menu, Escape focus return, List/Grid views, bounds, and offline use. Physical iPhone testing is not claimed.
+- Public deployment awaits user approval, as required by the original project brief.

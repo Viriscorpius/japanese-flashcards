@@ -61,6 +61,26 @@ function App() {
     return () => document.documentElement.classList.remove('decks-open');
   }, [screen]);
   useEffect(() => {
+    if (screen !== 'decks') return;
+    const dismissOutside = (event: PointerEvent) => {
+      if (!(event.target instanceof Node)) return;
+      deckList.current?.querySelectorAll<HTMLDetailsElement>('details.deck-menu[open]').forEach(menu => {
+        if (!menu.contains(event.target as Node)) menu.open = false;
+      });
+    };
+    const dismissWithEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      const menu = deckList.current?.querySelector<HTMLDetailsElement>('details.deck-menu[open]');
+      if (menu) { menu.open = false; menu.querySelector('summary')?.focus(); }
+    };
+    document.addEventListener('pointerdown', dismissOutside, true);
+    document.addEventListener('keydown', dismissWithEscape);
+    return () => {
+      document.removeEventListener('pointerdown', dismissOutside, true);
+      document.removeEventListener('keydown', dismissWithEscape);
+    };
+  }, [screen]);
+  useEffect(() => {
     if (!deckMenu) return;
     const dismiss = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); setDeckMenu(null); (deckMenu === 'view' ? viewMenuButton : deckMenuButton).current?.focus(); } };
     document.addEventListener('keydown', dismiss);
