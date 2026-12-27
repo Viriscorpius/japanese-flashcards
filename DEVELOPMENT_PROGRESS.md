@@ -75,3 +75,10 @@
 - Long cards scroll from the start without clipped text; changing vocabulary item, direction, or card side resets the card's scroll position.
 - Validation: 11 Vitest tests, all 18 Edge/WebKit browser cases (including targeted reruns after correcting the layout test's side-navigation allowance), TypeScript, production build, and whitespace checks passed. Verified 320/390-pixel portrait and 844 × 390 landscape layouts, menu keyboard/touch dismissal, persisted preferences, long Japanese/English sentences, swipes, and offline use. Inspected mobile study and open-menu screenshots.
 - User approved publication. Commit `306c7cf` deployed successfully in GitHub Actions run `52049748025`. Build and deploy jobs passed; verified the public page's HTTP 200 response, three-dot menu code, larger-card CSS, and absence of the removed restart, keyboard-hint, and front/back status text.
+
+## Functional Decks page
+- Removed the promotional headline and subtitle, Your collection eyebrow, top slogan/status bar, redundant import promotion, and decorative sidebar/footer taglines. Kept the functional local-storage indicator.
+- Replaced the hero area with a compact Import/New deck toolbar above the deck list and search. Empty collections now show only No decks yet instead of decorative copy and an extra import call to action.
+- Removed the corresponding unused styles and collapsed the spacing on desktop and mobile.
+- Validation: TypeScript and production build passed; all six relevant Edge/WebKit browser checks for deck lifecycle, file import/export/search, and mobile/offline layouts passed. Inspected desktop and mobile deck screenshots. No new tests were added for this text/layout cleanup.
+- Public deployment awaits approval under the original project brief.
