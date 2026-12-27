@@ -190,6 +190,33 @@ function Study({ deck, decks, choose, settings, updateSettings, back }: { deck: 
   useLayoutEffect(() => setFlipped(false), [settings.studyDirection]);
   const previous = () => { setIndex(i => Math.max(0, i - 1)); setFlipped(false); };
   const next = () => { setIndex(i => Math.min(sequence.length, i + 1)); setFlipped(false); };
+  const swipe = useRef<{ id: number; x: number; y: number; vertical: boolean } | null>(null);
+  const suppressTap = useRef(false);
+  const startSwipe = (event: React.TouchEvent<HTMLButtonElement>) => {
+    suppressTap.current = event.touches.length !== 1;
+    const touch = event.touches[0];
+    swipe.current = event.touches.length === 1 ? { id: touch.identifier, x: touch.clientX, y: touch.clientY, vertical: false } : null;
+  };
+  const trackSwipe = (event: React.TouchEvent<HTMLButtonElement>) => {
+    const gesture = swipe.current;
+    if (!gesture) return;
+    if (event.touches.length !== 1) { swipe.current = null; suppressTap.current = true; return; }
+    const touch = Array.from(event.touches).find(t => t.identifier === gesture.id);
+    if (!touch) return;
+    const dx = Math.abs(touch.clientX - gesture.x); const dy = Math.abs(touch.clientY - gesture.y);
+    if (Math.max(dx, dy) >= 10) suppressTap.current = true;
+    if (dy >= 10 && dy > dx) gesture.vertical = true;
+  };
+  const endSwipe = (event: React.TouchEvent<HTMLButtonElement>) => {
+    const gesture = swipe.current; swipe.current = null;
+    if (!gesture) return;
+    const touch = Array.from(event.changedTouches).find(t => t.identifier === gesture.id);
+    if (!touch || event.touches.length) { suppressTap.current = true; return; }
+    const dx = touch.clientX - gesture.x; const dy = touch.clientY - gesture.y;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) >= 10) suppressTap.current = true;
+    if (gesture.vertical || Math.abs(dx) < 60 || Math.abs(dx) <= Math.abs(dy) * 1.3) return;
+    if (dx > 0) next(); else if (index > 0) previous();
+  };
   const complete = sequence.length > 0 && index === sequence.length;
   useEffect(() => { const handler = (e: KeyboardEvent) => {
     const target = e.target as HTMLElement;
@@ -214,7 +241,7 @@ function Study({ deck, decks, choose, settings, updateSettings, back }: { deck: 
       </button>
     </div>
     {!cards ? <div className="study-empty">Loading cards…</div> : !sequence.length ? <div className="study-empty"><h2>No complete cards yet.</h2><p>Add vocabulary with both Japanese and English to this deck.</p><button onClick={back}>Return to decks</button></div> : complete ? <div className="completion"><span lang="ja">おつかれさま</span><h2>You’ve reached the end.</h2><p>Take another pass, or come back whenever you like.</p><button className="primary" onClick={() => restart(false)}>Study again</button><button onClick={() => restart(true)}>Reshuffle and study again</button><button className="text-button" onClick={previous}>← Previous card</button><button className="text-button" onClick={back}>Return to decks</button></div> : <>
-      <button className="flashcard" aria-label={`Flashcard, ${face?.japanese ? 'Japanese' : 'English'} side. Tap to flip.`} onClick={() => setFlipped(f => !f)}><span className="card-language">{face?.japanese ? 'JAPANESE' : 'ENGLISH'} · {flipped ? 'BACK' : 'FRONT'}</span><span className="card-word" lang={face?.japanese ? 'ja' : 'en'} style={{ fontSize: face?.japanese ? settings.japaneseFontSize : settings.englishFontSize }}>{face?.text}{face?.romaji && <span className="romaji" style={{ fontSize: settings.romajiFontSize }} lang="ja-Latn">{face.romaji}</span>}</span><span className="flip-hint">↻ &nbsp; Tap to flip</span></button>
+      <button className="flashcard" aria-label={`Flashcard, ${face?.japanese ? 'Japanese' : 'English'} side. Tap to flip. Swipe right for next, left for previous.`} onTouchStart={startSwipe} onTouchMove={trackSwipe} onTouchEnd={endSwipe} onTouchCancel={() => { swipe.current = null; suppressTap.current = true; }} onClick={event => { if (suppressTap.current && event.detail !== 0) { suppressTap.current = false; return; } setFlipped(f => !f); }}><span className="card-language">{face?.japanese ? 'JAPANESE' : 'ENGLISH'} · {flipped ? 'BACK' : 'FRONT'}</span><span className="card-word" lang={face?.japanese ? 'ja' : 'en'} style={{ fontSize: face?.japanese ? settings.japaneseFontSize : settings.englishFontSize }}>{face?.text}{face?.romaji && <span className="romaji" style={{ fontSize: settings.romajiFontSize }} lang="ja-Latn">{face.romaji}</span>}</span><span className="flip-hint">↻ &nbsp; Tap to flip<span className="swipe-hint">Swipe ← previous · next →</span></span></button>
       <div className="study-navigation"><button disabled={index === 0} onClick={previous}>← Previous</button><span>{flipped ? 'Back of card' : 'Front of card'}</span><button className="primary" onClick={next}>{index === sequence.length - 1 ? 'Finish' : 'Next'} →</button></div>
     </>}
     {sequence.length > 0 && !complete && <div className="study-bottom"><button className="text-button" onClick={() => restart(false)}>Restart deck</button>{settings.studyOrder === 'random' && <button className="text-button" onClick={() => restart(true)}>Reshuffle</button>}<span>Space to flip · ← → to move</span></div>}

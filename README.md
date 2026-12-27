@@ -62,7 +62,7 @@ Exported CSV has a UTF-8 BOM for Excel compatibility. Export preserves vocabular
 
 ## Study
 
-Tap the card to flip. Use Previous and Next freely; each new item starts on its front. Space flips, and left/right arrows navigate on desktop. Shortcuts pause while editing text, using a select, or a dialog is open. Enter also flips a focused flashcard.
+Tap the card to flip. On a touch screen, swipe right across the card for Next and left for Previous. Swipes follow the current ordered or shuffled sequence and reveal each new card's front. Vertical gestures scroll long cards; small movements, diagonal/vertical drags, cancelled gestures, and multi-finger gestures do not navigate. The last right swipe opens the completion screen. Previous and Next buttons also remain available. Space flips, and left/right arrows navigate on desktop. Shortcuts pause while editing text, using a select, or a dialog is open. Enter also flips a focused flashcard.
 
 The three compact buttons above the card each show the current state. Tap **J→E / E→J** to switch direction, the **numbered-list / shuffle icon** to switch ordered/random mode, and **Aa ON / OFF** to toggle Romaji. All three have equal 44 × 44 pixel touch targets, accessible state labels, and descriptive tooltips.
 

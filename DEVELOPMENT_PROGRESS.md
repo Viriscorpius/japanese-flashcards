@@ -60,3 +60,10 @@
 - Updated the browser checks for the new buttons and verified equal dimensions and a single row at 320-pixel and 390-pixel portrait widths and 844 × 390 landscape. Inspected the mobile study screenshot.
 - Validation: all 11 Vitest tests, all 10 Edge/WebKit browser checks, TypeScript, and the production build passed.
 - User approved publication. Commit `6d990d6` deployed successfully in GitHub Actions run `48658498311`. Both build and deploy jobs passed; verified the live page responds with HTTP 200 and serves the compact-button JavaScript and three-column 44-pixel CSS layout.
+
+## Touch swipe navigation
+- Added right swipes for Next and left swipes for Previous across the flashcard, following the user's requested directions in both ordered and shuffled decks. New cards start on their front; swiping right from the last card opens completion. A left swipe on the first card keeps the current item and side.
+- Kept taps for flipping and guarded against a touch-generated compatibility click flipping the newly displayed card. Navigation requires a deliberate horizontal gesture; vertical, short, diagonal, cancelled, and multi-finger gestures do not navigate.
+- Preserved vertical scrolling of long cards and pinch zoom, and added a small swipe hint for touch screens.
+- Validation: all 11 Vitest tests, all 14 Edge/WebKit browser cases, TypeScript, production build, and Git whitespace checks pass. Gesture checks include native Chromium touch injection and synthesized touch/compatibility-click sequences; actual iPhone hardware testing is not claimed.
+- Public deployment awaits approval under the original project brief.

@@ -1,6 +1,24 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 
+async function cardGesture(page: Page, points: Array<[number, number]>, mode: 'end' | 'cancel' | 'multi' = 'end') {
+  await page.locator('.flashcard').evaluate((element, { points, mode }) => {
+    const touch = ([clientX, clientY]: [number, number], identifier = 1) => ({ identifier, clientX, clientY, target: element });
+    const fire = (type: string, active: ReturnType<typeof touch>[], changed: ReturnType<typeof touch>[]) => {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperties(event, { touches: { value: active }, changedTouches: { value: changed } });
+      element.dispatchEvent(event);
+    };
+    const first = touch(points[0]);
+    fire('touchstart', [first], [first]);
+    if (mode === 'multi') { const second = touch(points[0], 2); fire('touchstart', [first, second], [second]); }
+    for (const point of points.slice(1)) { const moved = touch(point); fire('touchmove', [moved], [moved]); }
+    fire(mode === 'cancel' ? 'touchcancel' : 'touchend', [], [touch(points.at(-1)!)]);
+    // Exercise the compatibility click browsers can emit after touch input.
+    element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+  }, { points, mode });
+}
+
 const browserErrors = new WeakMap<Page, string[]>();
 test.beforeEach(async ({ page }) => {
   const errors: string[] = []; browserErrors.set(page, errors);
@@ -140,6 +158,70 @@ test('study direction, Romaji, stable random sequence, shortcuts, completion, an
   await expect(card).toContainText('Statistics');
   await page.getByRole('button', { name: 'Study direction: English to Japanese', exact: true }).click();
   await expect(card).toContainText('統計');
+});
+
+test.describe('touch navigation', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+  test('right swipes advance and left swipes retrace ordered and random decks', async ({ page, context, browserName }) => {
+    await importVocabulary(page);
+    await page.getByRole('button', { name: 'Study deck', exact: true }).click();
+    const card = page.locator('.flashcard');
+    const counter = page.locator('.study-heading > span');
+    const native = browserName === 'chromium' ? await context.newCDPSession(page) : null;
+    const swipe = async (right: boolean) => {
+      if (!native) { await cardGesture(page, right ? [[100, 200], [170, 200], [240, 200]] : [[240, 200], [170, 200], [100, 200]]); return; }
+      const box = (await card.boundingBox())!;
+      const x = box.x + box.width * (right ? 0.25 : 0.75); const y = box.y + box.height / 2;
+      await native.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] });
+      for (let step = 1; step <= 3; step++) await native.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + (right ? 1 : -1) * step * 40, y, id: 1 }] });
+      await native.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    };
+    await card.tap(); await expect(card).toContainText('BACK');
+    await swipe(false); await expect(counter).toHaveText('1 / 3'); await expect(card).toContainText('BACK');
+    await swipe(true); await expect(counter).toHaveText('2 / 3'); await expect(card).toContainText('傾向'); await expect(card).toContainText('FRONT');
+    await swipe(false); await expect(counter).toHaveText('1 / 3'); await expect(card).toContainText('統計'); await expect(card).toContainText('FRONT');
+    await page.getByRole('button', { name: 'Card order: Ordered', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Card order: Random', exact: true })).toBeVisible();
+    const words: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      await expect(counter).toHaveText(`${i + 1} / 3`); await expect(card).toContainText('FRONT');
+      words.push(await page.locator('.card-word').innerText());
+      if (i < 2) await swipe(true);
+    }
+    expect(new Set(words).size).toBe(3);
+    await swipe(false); await expect(counter).toHaveText('2 / 3'); await expect(page.locator('.card-word')).toHaveText(words[1]);
+    await swipe(true); await expect(counter).toHaveText('3 / 3'); await expect(page.locator('.card-word')).toHaveText(words[2]);
+    await swipe(true); await expect(page.getByRole('heading', { name: 'You’ve reached the end.' })).toBeVisible();
+    await page.getByRole('button', { name: 'Previous card' }).click();
+    await expect(card).toContainText('FRONT'); await expect(page.locator('.card-word')).toHaveText(words[2]);
+    if (native) await native.detach();
+  });
+
+  test('taps flip while short, vertical, diagonal, cancelled and multitouch gestures do not navigate', async ({ page }) => {
+    await importVocabulary(page);
+    await page.getByRole('button', { name: 'Study deck', exact: true }).click();
+    const card = page.locator('.flashcard');
+    await expect(card).toHaveCSS('touch-action', 'pan-y pinch-zoom');
+    for (const points of [
+      [[100, 200], [125, 200]],
+      [[100, 200], [104, 260]],
+      [[100, 200], [180, 275]],
+      [[100, 200], [104, 240], [240, 250]],
+    ] as Array<Array<[number, number]>>) {
+      await cardGesture(page, points);
+      await expect(page.locator('.study-heading > span')).toHaveText('1 / 3'); await expect(card).toContainText('FRONT');
+    }
+    for (const mode of ['cancel', 'multi'] as const) {
+      await cardGesture(page, [[100, 200], [240, 200]], mode);
+      await expect(page.locator('.study-heading > span')).toHaveText('1 / 3'); await expect(card).toContainText('FRONT');
+    }
+    await card.tap(); await expect(card).toContainText('BACK');
+    await card.tap(); await expect(card).toContainText('FRONT');
+    await cardGesture(page, [[100, 200], [240, 200]]);
+    await expect(page.locator('.study-heading > span')).toHaveText('2 / 3'); await expect(card).toContainText('FRONT');
+    await card.tap(); await expect(card).toContainText('BACK');
+  });
 });
 
 test('backup download, validation and confirmed restore', async ({ page }) => {
