@@ -222,7 +222,7 @@ test.describe('touch navigation', () => {
     await expect(page.locator('body')).toHaveCSS('position', 'fixed');
     const card = page.locator('.flashcard');
     if (await page.evaluate(() => CSS.supports('overscroll-behavior-y', 'none'))) await expect(card).toHaveCSS('overscroll-behavior-y', 'none');
-    for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
+    for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }, { width: 390, height: 844 }]) {
       await page.setViewportSize(viewport);
       const header = page.locator('.study-heading');
       const top = (await header.boundingBox())!.y;
@@ -233,6 +233,7 @@ test.describe('touch navigation', () => {
       await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
       expect((await header.boundingBox())!.y).toBe(top);
       expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(viewport.height);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
       const appearance = await header.evaluate(el => ({ blur: getComputedStyle(el).getPropertyValue('backdrop-filter') || getComputedStyle(el).getPropertyValue('-webkit-backdrop-filter') || 'none', color: getComputedStyle(el).backgroundColor }));
       expect(appearance.blur).toBe('none'); expect(appearance.color).not.toBe('rgba(0, 0, 0, 0)');
     }
