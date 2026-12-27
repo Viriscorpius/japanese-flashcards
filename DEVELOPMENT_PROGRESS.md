@@ -81,4 +81,4 @@
 - Replaced the hero area with a compact Import/New deck toolbar above the deck list and search. Empty collections now show only No decks yet instead of decorative copy and an extra import call to action.
 - Removed the corresponding unused styles and collapsed the spacing on desktop and mobile.
 - Validation: TypeScript and production build passed; all six relevant Edge/WebKit browser checks for deck lifecycle, file import/export/search, and mobile/offline layouts passed. Inspected desktop and mobile deck screenshots. No new tests were added for this text/layout cleanup.
-- Public deployment awaits approval under the original project brief.
+- User approved publication. Commit `14170e4` deployed successfully in GitHub Actions run `52050955901`. Both build and deploy jobs passed; verified the public page's HTTP 200 response, compact Decks toolbar and spacing, and absence of the removed promotional headings, slogan bar, import promotion, and taglines in the live bundle.
