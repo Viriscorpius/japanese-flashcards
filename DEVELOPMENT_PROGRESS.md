@@ -87,4 +87,4 @@
 - Changed touch navigation to swipe left for Next and right for Previous, including moving left from the last card to completion. Updated accessible instructions and the README.
 - Updated gesture regressions for both ordered and shuffled decks, the first-card boundary, answer-side reset, compatibility-click suppression, and ignored/cancelled gestures using the new forward direction.
 - Validation: TypeScript and production build passed; all four affected Edge/WebKit gesture checks passed.
-- Public deployment awaits approval under the original project brief.
+- User approved publication. Commit `5b8b4a6` deployed successfully in GitHub Actions run `52051671883`. Build and deploy jobs passed; verified the deployed commit matches the tested correction and the public page responds with HTTP 200 and serves the new left-next/right-previous instructions without the old direction text.
