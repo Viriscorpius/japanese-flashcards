@@ -6,6 +6,7 @@ export interface Vocabulary { japanese: string; english: string; romaji: string 
 export interface Card extends Vocabulary { id: string; deckId: string; sortOrder: number; createdAt: number; updatedAt: number }
 export interface Settings {
   id: 'preferences'; studyDirection: 'JE' | 'EJ'; showRomaji: boolean;
+  deckView?: 'list' | 'grid';
   studyOrder: 'ordered' | 'random'; theme: 'light' | 'dark' | 'system';
   japaneseFontSize: number; englishFontSize: number; romajiFontSize: number;
 }
@@ -109,6 +110,7 @@ export function validateBackup(value: unknown): Backup {
   if (b.settings.length !== 1) return fail();
   const s = b.settings[0];
   if (!s || s.id !== 'preferences' || !['JE', 'EJ'].includes(s.studyDirection) || !['ordered', 'random'].includes(s.studyOrder) || !['light', 'dark', 'system'].includes(s.theme) || typeof s.showRomaji !== 'boolean') return fail();
+  if (s.deckView !== undefined && !['list', 'grid'].includes(s.deckView)) return fail();
   for (const key of ['japaneseFontSize', 'englishFontSize', 'romajiFontSize'] as const) if (!Number.isFinite(s[key]) || s[key] < 12 || s[key] > 80) return fail();
   return b;
 }

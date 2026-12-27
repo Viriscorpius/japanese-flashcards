@@ -89,7 +89,7 @@ describe('database and backups', () => {
     const deck = await createDeck('日本語');
     await appendCards(deck.id, [{ japanese: '傾向', english: 'Trend', romaji: 'Keikou' }], false);
     await db.cards.add({ id: 'draft', deckId: deck.id, japanese: '', english: 'A saved draft', romaji: '', sortOrder: 1, createdAt: 1, updatedAt: 1 });
-    await db.settings.put({ ...defaults, showRomaji: true, theme: 'dark' });
+    await db.settings.put({ ...defaults, showRomaji: true, theme: 'dark', deckView: 'list' });
     const backup = await exportBackup();
     await createDeck('Will be replaced');
     await restoreBackup(JSON.parse(JSON.stringify(backup)));
@@ -99,7 +99,8 @@ describe('database and backups', () => {
     const deck = await createDeck('Keep me');
     await appendCards(deck.id, [{ japanese: '守る', english: 'Keep', romaji: '' }], false);
     const backup = await exportBackup();
-    const corruptions = [null, {}, { ...backup, version: 2 }, { ...backup, decks: [...backup.decks, backup.decks[0]] }, { ...backup, cards: [{ ...backup.cards[0], deckId: 'missing' }] }, { ...backup, cards: [{ ...backup.cards[0], sortOrder: -1 }] }, { ...backup, settings: [{ ...defaults, japaneseFontSize: 500 }] }, { ...backup, settings: [] }];
+    expect(validateBackup(backup)).toEqual(backup); // Older settings without deckView remain valid.
+    const corruptions = [null, {}, { ...backup, version: 2 }, { ...backup, decks: [...backup.decks, backup.decks[0]] }, { ...backup, cards: [{ ...backup.cards[0], deckId: 'missing' }] }, { ...backup, cards: [{ ...backup.cards[0], sortOrder: -1 }] }, { ...backup, settings: [{ ...defaults, japaneseFontSize: 500 }] }, { ...backup, settings: [] }, { ...backup, settings: [{ ...defaults, deckView: 'invalid' }] }];
     for (const invalid of corruptions) {
       expect(() => validateBackup(invalid)).toThrow();
       await expect(restoreBackup(invalid)).rejects.toThrow();

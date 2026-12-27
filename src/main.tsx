@@ -7,7 +7,7 @@ import { useCardSwipe } from './useCardSwipe';
 import './styles.css';
 
 type Screen = 'decks' | 'editor' | 'study' | 'settings';
-type IconName = 'decks' | 'study' | 'settings' | 'plus' | 'arrow' | 'upload' | 'search' | 'more' | 'close';
+type IconName = 'decks' | 'study' | 'settings' | 'plus' | 'arrow' | 'upload' | 'search' | 'more' | 'close' | 'list' | 'grid';
 function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   const paths: Record<IconName, React.ReactNode> = {
     decks: <><rect x="4" y="5" width="14" height="16" rx="2"/><path d="M8 2h11a2 2 0 0 1 2 2v13M8 10h6M8 14h6"/></>,
@@ -17,6 +17,8 @@ function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
     upload: <><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></>,
     search: <><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></>,
     more: <><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></>,
+    list: <><path d="M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1"/></>,
+    grid: <><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></>,
     close: <path d="m6 6 12 12M6 18 18 6"/>,
   };
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
@@ -36,7 +38,9 @@ function App() {
   const deckList = useRef<HTMLElement>(null);
   const deckListScroll = useRef(0);
   const deckMenuButton = useRef<HTMLButtonElement>(null);
-  const [deckMenuOpen, setDeckMenuOpen] = useState(false);
+  const viewMenuButton = useRef<HTMLButtonElement>(null);
+  const [deckMenu, setDeckMenu] = useState<'actions' | 'view' | null>(null);
+  const deckView = settings.deckView || 'grid';
   const [active, setActive] = useState<Deck | null>(null);
   const [search, setSearch] = useState('');
   const [notice, setNotice] = useState(''); const [error, setError] = useState('');
@@ -57,11 +61,11 @@ function App() {
     return () => document.documentElement.classList.remove('decks-open');
   }, [screen]);
   useEffect(() => {
-    if (!deckMenuOpen) return;
-    const dismiss = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); setDeckMenuOpen(false); deckMenuButton.current?.focus(); } };
+    if (!deckMenu) return;
+    const dismiss = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); setDeckMenu(null); (deckMenu === 'view' ? viewMenuButton : deckMenuButton).current?.focus(); } };
     document.addEventListener('keydown', dismiss);
     return () => document.removeEventListener('keydown', dismiss);
-  }, [deckMenuOpen]);
+  }, [deckMenu]);
   useLayoutEffect(() => {
     if (screen !== 'study' || !active) return;
     const previousScroll = studyReturnScroll.current;
@@ -76,7 +80,7 @@ function App() {
   }, [screen, active?.id]);
   useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(''), 6500); return () => clearTimeout(t); }, [notice]);
   const updateSettings = (patch: Partial<Settings>) => run(async () => { await db.transaction('rw', db.settings, async () => { const current = await db.settings.get('preferences') || defaults; await db.settings.put({ ...current, ...patch }); }); });
-  const navigate = (view: Screen) => { if (screen === 'decks' && deckList.current) deckListScroll.current = deckList.current.scrollTop; if (view === 'study' && screen !== 'study') studyReturnScroll.current = window.scrollY; setDeckMenuOpen(false); setScreen(view); };
+  const navigate = (view: Screen) => { if (screen === 'decks' && deckList.current) deckListScroll.current = deckList.current.scrollTop; if (view === 'study' && screen !== 'study') studyReturnScroll.current = window.scrollY; setDeckMenu(null); setScreen(view); };
   const open = (view: Screen, deck?: Deck) => { if (deck) setActive(deck); navigate(view); };
   return <div className={`app ${screen === 'study' ? 'studying' : screen === 'decks' ? 'browsing-decks' : ''}`}>
     <aside className="sidebar"><a href="#" className="brand" onClick={e => { e.preventDefault(); setScreen('decks'); }}><span className="brand-mark" lang="ja">言</span><span>kotoba<span className="brand-sub">JAPANESE FLASHCARDS</span></span></a>
@@ -91,18 +95,26 @@ function App() {
         <header className="decks-header">
           <h1>Decks <span className="badge">{decks.length}</span></h1>
           <label className="search"><Icon name="search"/><input aria-label="Search decks" value={search} onChange={event => { deckListScroll.current = 0; if (deckList.current) deckList.current.scrollTop = 0; setSearch(event.target.value); }} placeholder="Find a deck…"/></label>
-          {deckMenuOpen && <button className="deck-menu-backdrop" aria-label="Close deck actions" tabIndex={-1} onClick={() => { setDeckMenuOpen(false); deckMenuButton.current?.focus(); }}/>}
+          {deckMenu && <button className="deck-menu-backdrop" aria-label={deckMenu === 'view' ? 'Close deck view' : 'Close deck actions'} tabIndex={-1} onClick={() => { setDeckMenu(null); (deckMenu === 'view' ? viewMenuButton : deckMenuButton).current?.focus(); }}/>}
+          <div className="decks-header-controls">
           <div className="decks-menu">
-            <button ref={deckMenuButton} className="icon-button" aria-label="Deck actions" title="Deck actions" aria-expanded={deckMenuOpen} aria-controls="deck-actions" onClick={() => setDeckMenuOpen(open => !open)}><Icon name="more"/></button>
-            {deckMenuOpen && <div className="decks-menu-panel" id="deck-actions" role="group" aria-label="Deck actions">
-              <button onClick={() => { setDeckMenuOpen(false); setNameModal({ name: '' }); }}><Icon name="plus"/>New deck</button>
-              <button onClick={() => { setDeckMenuOpen(false); setImporting({ deckId: '' }); }}><Icon name="upload"/>Import vocabulary</button>
+            <button ref={viewMenuButton} className="icon-button" aria-label="Deck view" title="Deck view" aria-expanded={deckMenu === 'view'} aria-controls="deck-view" onClick={() => setDeckMenu(current => current === 'view' ? null : 'view')}><Icon name={deckView}/></button>
+            {deckMenu === 'view' && <div className="decks-menu-panel" id="deck-view" role="group" aria-label="Deck view">
+              {(['list', 'grid'] as const).map(view => <button key={view} aria-pressed={deckView === view} onClick={() => { void updateSettings({ deckView: view }); deckListScroll.current = 0; if (deckList.current) deckList.current.scrollTop = 0; setDeckMenu(null); viewMenuButton.current?.focus(); }}><Icon name={view}/>{view === 'list' ? 'List view' : 'Grid view'}</button>)}
             </div>}
+          </div>
+          <div className="decks-menu">
+            <button ref={deckMenuButton} className="icon-button" aria-label="Deck actions" title="Deck actions" aria-expanded={deckMenu === 'actions'} aria-controls="deck-actions" onClick={() => setDeckMenu(current => current === 'actions' ? null : 'actions')}><Icon name="more"/></button>
+            {deckMenu === 'actions' && <div className="decks-menu-panel" id="deck-actions" role="group" aria-label="Deck actions">
+              <button onClick={() => { setDeckMenu(null); setNameModal({ name: '' }); }}><Icon name="plus"/>New deck</button>
+              <button onClick={() => { setDeckMenu(null); setImporting({ deckId: '' }); }}><Icon name="upload"/>Import vocabulary</button>
+            </div>}
+          </div>
           </div>
         </header>
         <section ref={deckList} className="collection" aria-label="Deck list" onScroll={event => { deckListScroll.current = event.currentTarget.scrollTop; }}>
-          {!decks.length ? <div className="empty"><p>No decks yet.</p></div> : <div className="deck-grid">{decks.filter(d => d.name.toLocaleLowerCase().includes(search.toLocaleLowerCase())).map((deck, i) => <article className="deck" key={deck.id}>
-            <div className="deck-top"><span className="deck-symbol" lang="ja">{['言', '学', '文', '読'][i % 4]}</span><details className="deck-menu"><summary aria-label={`Options for ${deck.name}`}><Icon name="more"/></summary><div className="menu-content"><button onClick={() => open('editor', deck)}>Edit</button><button onClick={() => setNameModal({ deck, name: deck.name })}>Rename</button><button onClick={() => void run(async () => { await duplicateDeck(deck); setNotice('Deck duplicated.'); })}>Duplicate</button><button onClick={() => setImporting({ deckId: deck.id })}>Import into deck</button><button onClick={() => void run(() => exportDeck(deck))}>Export CSV</button><button className="danger-text" onClick={() => setDeleteTarget(deck)}>Delete deck</button></div></details></div>
+          {!decks.length ? <div className="empty"><p>No decks yet.</p></div> : <div className={`deck-grid ${deckView === 'list' ? 'deck-list' : ''}`}>{decks.filter(d => d.name.toLocaleLowerCase().includes(search.toLocaleLowerCase())).map(deck => <article className="deck" key={deck.id}>
+            <details className="deck-menu"><summary aria-label={`Options for ${deck.name}`}><Icon name="more"/></summary><div className="menu-content"><button onClick={() => open('editor', deck)}>Edit</button><button onClick={() => setNameModal({ deck, name: deck.name })}>Rename</button><button onClick={() => void run(async () => { await duplicateDeck(deck); setNotice('Deck duplicated.'); })}>Duplicate</button><button onClick={() => setImporting({ deckId: deck.id })}>Import into deck</button><button onClick={() => void run(() => exportDeck(deck))}>Export CSV</button><button className="danger-text" onClick={() => setDeleteTarget(deck)}>Delete deck</button></div></details>
             <h3><button className="deck-name" onClick={() => open('study', deck)}>{deck.name}</button></h3><p className="deck-count">{(counts[deck.id] || 0).toLocaleString()} cards</p>
           </article>)}</div>}
           {decks.length > 0 && !decks.some(d => d.name.toLowerCase().includes(search.toLowerCase())) && <p className="muted">No decks match your search.</p>}

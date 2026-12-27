@@ -125,3 +125,12 @@
 - Updated browser flows to study via deck names and edit via options. Added checks for hidden Edit, removal of the Study deck control from Decks, and keyboard activation of the deck name. Updated README instructions.
 - Validation: TypeScript and production build passed; all 26 Edge/WebKit browser cases passed, including study, editing, menus, scrolling, and offline use. Inspected desktop and mobile Decks screenshots. Physical iPhone testing is not claimed.
 - User approved publication. Commit `69198bc` deployed successfully in GitHub Actions run `52110605325`. Build and deploy jobs passed; verified the deployed commit, public HTTP 200 response, deck-name study handlers, Edit in each deck options menu, deck-name styling, and absence of the old tile button classes in the live assets.
+
+
+## Compact decks with List and Grid views
+- Removed the Japanese symbols from deck tiles and placed the deck name/count beside its options menu, with reduced padding and spacing.
+- Added a Deck view icon menu beside the top-right actions menu, offering List view and Grid view with the active choice indicated. The title/search and both menu buttons stay stationary.
+- Saved the view preference in existing local settings and backups. Existing settings/backups without the new field continue to use Grid view; invalid saved view values are rejected on restore.
+- Added browser coverage for view switching, persistence, menu dismissal and mutual exclusion, narrow layouts, and study/edit/search in List view. Increased the long-list scroll fixture to suit the smaller tiles and extended backup checks.
+- Validation: TypeScript and production build passed; all 11 unit tests passed. All 26 existing Edge/WebKit browser cases passed, and the two new view-selection cases passed after correcting their editor Back button selector. Verified List/Grid persistence, search, study/edit navigation, menu dismissal/switching, and 320-pixel layout. Inspected mobile List and Grid screenshots. Physical iPhone testing is not claimed.
+- Public deployment awaits user approval, as required by the original project brief.

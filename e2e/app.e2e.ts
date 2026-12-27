@@ -106,6 +106,60 @@ test('Deck actions keeps creation and import in a dismissible menu', async ({ pa
   await expect(page.getByRole('dialog').getByRole('heading', { name: 'Import vocabulary', exact: true })).toBeVisible();
 });
 
+test('compact decks switch between persistent grid and list views', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await importVocabulary(page);
+  await page.getByLabel('Options for Everyday Japanese', { exact: true }).click();
+  await page.getByRole('button', { name: 'Duplicate', exact: true }).click();
+  await page.getByLabel('Options for Everyday Japanese', { exact: true }).click();
+  const first = page.locator('.deck').first();
+  const second = page.locator('.deck').nth(1);
+  await expect(page.locator('.deck-symbol')).toHaveCount(0);
+  expect((await first.boundingBox())!.height).toBeLessThan(150);
+  expect((await second.boundingBox())!.x).toBeGreaterThan((await first.boundingBox())!.x);
+  const view = page.getByRole('button', { name: 'Deck view', exact: true });
+  const actions = page.getByRole('button', { name: 'Deck actions', exact: true });
+  expect((await view.boundingBox())!.x).toBeLessThan((await actions.boundingBox())!.x);
+  await view.click();
+  const panel = page.getByRole('group', { name: 'Deck view', exact: true });
+  await expect(panel.getByRole('button', { name: 'Grid view', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape');
+  await expect(view).toBeFocused();
+  await view.click();
+  await page.getByRole('button', { name: 'Close deck view', exact: true }).click({ position: { x: 10, y: 400 } });
+  await expect(panel).toHaveCount(0);
+  await view.click();
+  await actions.click();
+  await expect(panel).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Deck actions', exact: true })).toBeVisible();
+  await view.click();
+  await expect(page.getByRole('group', { name: 'Deck actions', exact: true })).toHaveCount(0);
+  await panel.getByRole('button', { name: 'List view', exact: true }).click();
+  await expect(page.locator('.deck-grid')).toHaveClass(/deck-list/);
+  expect((await second.boundingBox())!.y).toBeGreaterThan((await first.boundingBox())!.y);
+  await page.reload();
+  await expect(page.locator('.deck-grid')).toHaveClass(/deck-list/);
+  await page.getByLabel('Search decks').fill('(copy)');
+  await expect(page.locator('.deck')).toHaveCount(1);
+  await page.locator('.deck-name').click();
+  await expect(page.locator('.flashcard')).toContainText('統計');
+  await page.getByRole('button', { name: 'Back to decks', exact: true }).click();
+  await editDeck(page);
+  await expect(page.getByLabel('japanese row 1', { exact: true })).toHaveValue('統計');
+  await page.getByRole('button', { name: 'Back to decks' }).click();
+  await page.getByLabel('Search decks').fill('');
+  await page.screenshot({ path: `test-results/mobile-deck-list-${test.info().project.name}.png`, fullPage: true });
+  await page.setViewportSize({ width: 320, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await view.click();
+  await panel.getByRole('button', { name: 'Grid view', exact: true }).click();
+  await expect(page.locator('.deck-grid')).not.toHaveClass(/deck-list/);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: `test-results/mobile-deck-grid-${test.info().project.name}.png`, fullPage: true });
+  await page.reload();
+  await expect(page.locator('.deck-grid')).not.toHaveClass(/deck-list/);
+});
+
 test('deck lifecycle, spreadsheet editing, mapping, duplicate import, and persistence', async ({ page }) => {
   await importVocabulary(page);
   await expect(page.getByRole('button', { name: 'Study deck', exact: true })).toHaveCount(0);
@@ -268,7 +322,7 @@ test.describe('touch navigation', () => {
     await importVocabulary(page);
     const originalOptions = page.getByLabel('Options for Everyday Japanese', { exact: true });
     await originalOptions.click();
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 16; i++) {
       await page.getByRole('button', { name: 'Duplicate', exact: true }).click();
       await expect(page.locator('.deck')).toHaveCount(i + 2);
     }
