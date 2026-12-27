@@ -30,6 +30,23 @@ async function cardGesture(page: Page, points: Array<[number, number]>, mode: 'e
     // Exercise the compatibility click browsers can emit after touch input.
     element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
   }, { points, mode });
+  await waitForCardSettlement(page);
+}
+
+async function waitForCardSettlement(page: Page) {
+  await expect.poll(async () => {
+    const track = page.locator('.card-track');
+    return await track.count() === 0 || await track.getAttribute('data-swipe-phase') === 'idle';
+  }).toBe(true);
+}
+
+async function cardTouch(page: Page, type: 'touchstart' | 'touchmove' | 'touchend', x: number, y = 200) {
+  await page.locator('.flashcard').evaluate((element, { type, x, y }) => {
+    const touch = { identifier: 1, clientX: x, clientY: y, target: element };
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperties(event, { touches: { value: type === 'touchend' ? [] : [touch] }, changedTouches: { value: [touch] } });
+    element.dispatchEvent(event);
+  }, { type, x, y });
 }
 
 const browserErrors = new WeakMap<Page, string[]>();
@@ -258,6 +275,7 @@ test.describe('touch navigation', () => {
       await native.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] });
       for (let step = 1; step <= 3; step++) await native.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + (right ? 1 : -1) * step * 40, y, id: 1 }] });
       await native.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await waitForCardSettlement(page);
     };
     await card.tap(); await expect(card).toHaveAccessibleName(/Flashcard, answer,/);
     await swipe(true); await expect(counter).toHaveText('1 / 3'); await expect(card).toHaveAccessibleName(/Flashcard, answer,/);
@@ -277,6 +295,57 @@ test.describe('touch navigation', () => {
     await page.keyboard.press('ArrowLeft');
     await expect(card).toHaveAccessibleName(/Flashcard, question,/); await expect(page.locator('.card-word')).toHaveText(words[2]);
     if (native) await native.detach();
+  });
+
+  test('card follows the finger, snaps back, and slides to the next question', async ({ page }) => {
+    await importVocabulary(page);
+    await page.getByRole('button', { name: 'Study deck', exact: true }).click();
+    const card = page.locator('.flashcard'); const track = page.locator('.card-track');
+    const offset = () => track.evaluate(el => new DOMMatrixReadOnly(getComputedStyle(el).transform).m41);
+    await card.tap(); await expect(card).toHaveAccessibleName(/Flashcard, answer,/);
+    await cardTouch(page, 'touchstart', 240);
+    await cardTouch(page, 'touchmove', 170);
+    await expect(track).toHaveAttribute('data-swipe-phase', 'dragging');
+    await expect.poll(offset).toBe(-70);
+    await expect(page.locator('.study-position')).toHaveText('1 / 3');
+    await expect(card).toContainText('Statistics');
+    await expect(page.locator('.flashcard-preview.next')).toHaveText('傾向');
+    await cardTouch(page, 'touchmove', 215);
+    await expect.poll(offset).toBe(-25);
+    await cardTouch(page, 'touchend', 215);
+    await waitForCardSettlement(page); await expect.poll(offset).toBe(0);
+    await expect(page.locator('.study-position')).toHaveText('1 / 3');
+    await expect(card).toHaveAccessibleName(/Flashcard, answer,/);
+    await cardTouch(page, 'touchstart', 240);
+    await cardTouch(page, 'touchmove', 100);
+    await expect.poll(offset).toBe(-140);
+    await cardTouch(page, 'touchend', 100);
+    await waitForCardSettlement(page);
+    await expect(page.locator('.study-position')).toHaveText('2 / 3');
+    await expect(card).toContainText('傾向'); await expect(card).toHaveAccessibleName(/Flashcard, question,/);
+    await expect.poll(offset).toBe(0);
+    await cardTouch(page, 'touchstart', 100); await cardTouch(page, 'touchmove', 175);
+    await expect.poll(offset).toBe(75);
+    await page.getByRole('button', { name: 'Study options', exact: true }).click();
+    await expect.poll(offset).toBe(0);
+    await cardTouch(page, 'touchend', 240);
+    await expect(page.locator('.study-position')).toHaveText('2 / 3');
+    await page.keyboard.press('Escape'); await card.tap(); await expect(card).toHaveAccessibleName(/Flashcard, answer,/);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  });
+
+  test('reduced-motion preference settles swipes without an automatic slide', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await importVocabulary(page);
+    await page.getByRole('button', { name: 'Study deck', exact: true }).click();
+    await cardTouch(page, 'touchstart', 240); await cardTouch(page, 'touchmove', 100);
+    await expect(page.locator('.card-track')).toHaveAttribute('data-swipe-phase', 'dragging');
+    await cardTouch(page, 'touchend', 100);
+    await expect(page.locator('.study-position')).toHaveText('2 / 3');
+    await expect(page.locator('.card-track')).toHaveAttribute('data-swipe-phase', 'idle');
+    await expect(page.locator('.card-track')).toHaveCSS('transition-duration', '0s');
+    await cardGesture(page, [[100, 200], [240, 200]]);
+    await expect(page.locator('.study-position')).toHaveText('1 / 3');
   });
 
   test('long sentences remain scrollable in the larger portrait and landscape card', async ({ page }) => {

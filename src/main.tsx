@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { db, defaults, uid, createDeck, deleteDeck, duplicateDeck, appendCards, parseTable, detectColumns, mapRows, shuffle, cardFace, exportDeck, exportBackup, restoreBackup, validateBackup, download, type Deck, type Card, type Settings, type Backup } from './model';
+import { useCardSwipe } from './useCardSwipe';
 import './styles.css';
 
 type Screen = 'decks' | 'editor' | 'study' | 'settings';
@@ -210,44 +211,26 @@ function Study({ deck, decks, choose, settings, updateSettings, back }: { deck: 
   useLayoutEffect(() => setFlipped(false), [settings.studyDirection]);
   const previous = () => { setIndex(i => Math.max(0, i - 1)); setFlipped(false); };
   const next = () => { setIndex(i => Math.min(sequence.length, i + 1)); setFlipped(false); };
-  const swipe = useRef<{ id: number; x: number; y: number; vertical: boolean } | null>(null);
-  const suppressTap = useRef(false);
-  const startSwipe = (event: React.TouchEvent<HTMLButtonElement>) => {
-    suppressTap.current = event.touches.length !== 1;
-    const touch = event.touches[0];
-    swipe.current = event.touches.length === 1 ? { id: touch.identifier, x: touch.clientX, y: touch.clientY, vertical: false } : null;
-  };
-  const trackSwipe = (event: React.TouchEvent<HTMLButtonElement>) => {
-    const gesture = swipe.current;
-    if (!gesture) return;
-    if (event.touches.length !== 1) { swipe.current = null; suppressTap.current = true; return; }
-    const touch = Array.from(event.touches).find(t => t.identifier === gesture.id);
-    if (!touch) return;
-    const dx = Math.abs(touch.clientX - gesture.x); const dy = Math.abs(touch.clientY - gesture.y);
-    if (Math.max(dx, dy) >= 10) suppressTap.current = true;
-    if (dy >= 10 && dy > dx) gesture.vertical = true;
-  };
-  const endSwipe = (event: React.TouchEvent<HTMLButtonElement>) => {
-    const gesture = swipe.current; swipe.current = null;
-    if (!gesture) return;
-    const touch = Array.from(event.changedTouches).find(t => t.identifier === gesture.id);
-    if (!touch || event.touches.length) { suppressTap.current = true; return; }
-    const dx = touch.clientX - gesture.x; const dy = touch.clientY - gesture.y;
-    if (Math.max(Math.abs(dx), Math.abs(dy)) >= 10) suppressTap.current = true;
-    if (gesture.vertical || Math.abs(dx) < 60 || Math.abs(dx) <= Math.abs(dy) * 1.3) return;
-    if (dx < 0) next(); else if (index > 0) previous();
-  };
+  const cardSwipe = useCardSwipe({
+    next, previous, flip: () => setFlipped(f => !f), canGoPrevious: index > 0,
+    resetKey: `${deck?.id}:${index}:${settings.studyDirection}:${settings.studyOrder}:${optionsOpen}`,
+  });
   const complete = sequence.length > 0 && index === sequence.length;
   useEffect(() => { const handler = (e: KeyboardEvent) => {
     const target = e.target as HTMLElement;
-    if (optionsOpen || e.altKey || e.ctrlKey || e.metaKey || target.closest('input,textarea,select,dialog,[contenteditable="true"]') || !sequence.length) return;
+    if (cardSwipe.motion.phase !== 'idle' || optionsOpen || e.altKey || e.ctrlKey || e.metaKey || target.closest('input,textarea,select,dialog,[contenteditable="true"]') || !sequence.length) return;
     if (['Space', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
     if (e.code === 'Space' && !complete) setFlipped(f => !f);
     if (e.code === 'ArrowLeft') previous(); if (e.code === 'ArrowRight') next();
-  }; window.addEventListener('keydown', handler); return () => window.removeEventListener('keydown', handler); }, [sequence.length, complete, optionsOpen]);
+  }; window.addEventListener('keydown', handler); return () => window.removeEventListener('keydown', handler); }, [sequence.length, complete, optionsOpen, cardSwipe.motion.phase]);
   const restart = (random: boolean) => { if (random) { updateSettings({ studyOrder: 'random' }); setSequence(shuffle(sequence)); } setIndex(0); setFlipped(false); };
   if (!deck) return <><header className="compact-head"><div><p className="eyebrow">TAKE A MOMENT</p><h1>Ready when you are.</h1><p className="subtitle">Choose a deck to start studying.</p></div></header><div className="deck-picker">{decks.map(d => <button key={d.id} onClick={() => choose(d)}>{d.name}<Icon name="arrow"/></button>)}{!decks.length && <p>Create or import a deck in the Decks section first.</p>}</div></>;
   const current = sequence[index]; const face = current ? cardFace(current, settings.studyDirection, flipped, settings.showRomaji) : null;
+  const preview = (card: Card | undefined, position: 'previous' | 'next') => {
+    if (!card) return null;
+    const front = cardFace(card, settings.studyDirection, false, false);
+    return <div className={`flashcard-preview ${position}`} aria-hidden="true"><span className="card-preview-word" lang={front.japanese ? 'ja' : 'en'} style={{ fontSize: front.japanese ? settings.japaneseFontSize : settings.englishFontSize }}>{front.text}</span></div>;
+  };
   return <section className="study-page">
     <header className="study-heading">
       <button className="icon-button study-back" aria-label="Back to decks" title="Back to decks" onClick={back}><Icon name="arrow"/></button>
@@ -264,7 +247,13 @@ function Study({ deck, decks, choose, settings, updateSettings, back }: { deck: 
     </header>
     <progress aria-label="Deck progress" value={complete ? sequence.length : index} max={sequence.length || 1}/>
     {!cards ? <div className="study-empty">Loading cards…</div> : !sequence.length ? <div className="study-empty"><h2>No complete cards yet.</h2><p>Add vocabulary with both Japanese and English to this deck.</p><button onClick={back}>Return to decks</button></div> : complete ? <div className="completion"><span lang="ja">おつかれさま</span><h2>You’ve reached the end.</h2><p>Take another pass, or come back whenever you like.</p><button className="primary" onClick={() => restart(false)}>Study again</button><button onClick={() => restart(true)}>Reshuffle and study again</button><button className="text-button" onClick={back}>Return to decks</button></div> : <>
-      <button ref={cardElement} className="flashcard" aria-label={`Flashcard, ${flipped ? 'answer' : 'question'}, ${face?.japanese ? 'Japanese' : 'English'}. Tap to flip. Swipe left for next, right for previous.`} onTouchStart={startSwipe} onTouchMove={trackSwipe} onTouchEnd={endSwipe} onTouchCancel={() => { swipe.current = null; suppressTap.current = true; }} onClick={event => { if (suppressTap.current && event.detail !== 0) { suppressTap.current = false; return; } setFlipped(f => !f); }}><span className="card-word" lang={face?.japanese ? 'ja' : 'en'} style={{ fontSize: face?.japanese ? settings.japaneseFontSize : settings.englishFontSize }}>{face?.text}{face?.romaji && <span className="romaji" style={{ fontSize: settings.romajiFontSize }} lang="ja-Latn">{face.romaji}</span>}</span></button>
+      <div ref={cardSwipe.containerRef} className="card-stage">
+        <div className="card-track" data-swipe-phase={cardSwipe.motion.phase} style={{ transform: `translate3d(${cardSwipe.motion.x}px, 0, 0)` }} onTransitionEnd={cardSwipe.onTransitionEnd}>
+          {preview(sequence[index - 1], 'previous')}
+          <button ref={cardElement} className="flashcard" aria-label={`Flashcard, ${flipped ? 'answer' : 'question'}, ${face?.japanese ? 'Japanese' : 'English'}. Tap to flip. Swipe left for next, right for previous.`} {...cardSwipe.handlers}><span className="card-word" lang={face?.japanese ? 'ja' : 'en'} style={{ fontSize: face?.japanese ? settings.japaneseFontSize : settings.englishFontSize }}>{face?.text}{face?.romaji && <span className="romaji" style={{ fontSize: settings.romajiFontSize }} lang="ja-Latn">{face.romaji}</span>}</span></button>
+          {preview(sequence[index + 1], 'next')}
+        </div>
+      </div>
     </>}
   </section>;
 }

@@ -41,3 +41,14 @@ html.study-open body{position:fixed;inset:0}
 .study-heading{background:var(--bg);backdrop-filter:none;-webkit-backdrop-filter:none}
 .studying .flashcard,.study-page .completion,.study-page .study-empty,.study-menu-panel{overscroll-behavior:none}
 .study-menu-backdrop{touch-action:none}
+
+.card-stage{position:relative;flex:1;min-height:0;width:100%;overflow:hidden;border-radius:15px}
+.card-track{position:absolute;inset:0;transform:translate3d(0,0,0);will-change:transform;transition:none}
+.card-track[data-swipe-phase=settling]{transition:transform 220ms cubic-bezier(.22,1,.36,1)}
+.studying .card-track>.flashcard{position:absolute;inset:0;width:100%;height:100%;margin:0}
+.flashcard-preview{position:absolute;top:0;bottom:0;width:100%;display:flex;flex-direction:column;justify-content:flex-start;align-items:center;text-align:center;padding:clamp(20px,5vmin,48px);background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:15px;overflow:hidden;pointer-events:none}
+.flashcard-preview.previous{left:calc(-100% - 16px)}
+.flashcard-preview.next{left:calc(100% + 16px)}
+.card-preview-word{margin:auto 0;flex-shrink:0;width:100%;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;font-weight:450}
+.card-preview-word[lang=ja]{font-family:"Yu Gothic","Hiragino Kaku Gothic ProN",sans-serif}
+.card-track>.flashcard:focus-visible{outline-offset:-4px}
