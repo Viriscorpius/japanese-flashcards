@@ -1,6 +1,19 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 
+async function toggleStudyOption(page: Page, name: string) {
+  const trigger = page.getByRole('button', { name: 'Study options', exact: true });
+  if (await trigger.getAttribute('aria-expanded') !== 'true') await trigger.click();
+  const panel = page.getByRole('group', { name: 'Study preferences' });
+  const row = panel.getByRole('button').nth(name.startsWith('Study direction:') ? 0 : name.startsWith('Card order:') ? 1 : 2);
+  await expect(row).toHaveAccessibleName(name);
+  const pressed = await row.getAttribute('aria-pressed');
+  await row.click();
+  await expect(row).toHaveAttribute('aria-pressed', pressed === 'true' ? 'false' : 'true');
+  await trigger.click();
+  await expect(panel).toHaveCount(0);
+}
+
 async function cardGesture(page: Page, points: Array<[number, number]>, mode: 'end' | 'cancel' | 'multi' = 'end') {
   await page.locator('.flashcard').evaluate((element, { points, mode }) => {
     const touch = ([clientX, clientY]: [number, number], identifier = 1) => ({ identifier, clientX, clientY, target: element });
@@ -120,44 +133,71 @@ test('study direction, Romaji, stable random sequence, shortcuts, completion, an
   await page.getByRole('button', { name: 'Study deck', exact: true }).click();
   const card = page.locator('.flashcard');
   await expect(card).toContainText('統計'); await expect(card).not.toContainText('Toukei');
-  await page.getByRole('button', { name: 'Romaji OFF' }).click();
-  await expect(card).toContainText('FRONT'); await expect(card).not.toContainText('Toukei');
+  await toggleStudyOption(page, 'Romaji OFF');
+  await expect(card).toHaveAccessibleName(/Flashcard, question,/); await expect(card).not.toContainText('Toukei');
   await card.click(); await expect(card).toContainText('Statistics'); await expect(card).toContainText('Toukei');
-  await page.getByRole('button', { name: 'Romaji ON' }).click();
-  await expect(card).toContainText('BACK'); await expect(card).toContainText('Statistics'); await expect(card).not.toContainText('Toukei');
-  await page.getByRole('button', { name: 'Romaji OFF' }).click();
-  await expect(card).toContainText('BACK'); await expect(card).toContainText('Statistics'); await expect(card).toContainText('Toukei');
-  await page.getByRole('button', { name: 'Study direction: Japanese to English', exact: true }).click();
-  await expect(card).toContainText('FRONT'); await expect(card).toContainText('Statistics');
+  await toggleStudyOption(page, 'Romaji ON');
+  await expect(card).toHaveAccessibleName(/Flashcard, answer,/); await expect(card).toContainText('Statistics'); await expect(card).not.toContainText('Toukei');
+  await toggleStudyOption(page, 'Romaji OFF');
+  await expect(card).toHaveAccessibleName(/Flashcard, answer,/); await expect(card).toContainText('Statistics'); await expect(card).toContainText('Toukei');
+  await toggleStudyOption(page, 'Study direction: Japanese to English');
+  await expect(card).toHaveAccessibleName(/Flashcard, question,/); await expect(card).toContainText('Statistics');
   await expect(card).not.toContainText('Toukei');
   await card.click(); await expect(card).toContainText('Toukei');
-  await page.getByRole('button', { name: 'Romaji ON' }).click();
-  await expect(card).toContainText('BACK'); await expect(card).not.toContainText('Toukei');
-  await page.getByRole('button', { name: 'Romaji OFF' }).click();
-  await expect(card).toContainText('BACK'); await expect(card).toContainText('Toukei');
-  await card.click(); await expect(card).toContainText('FRONT'); await expect(card).not.toContainText('Toukei');
-  await page.getByRole('button', { name: 'Romaji ON' }).click();
-  await page.getByRole('button', { name: 'Card order: Ordered', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Card order: Random', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await toggleStudyOption(page, 'Romaji ON');
+  await expect(card).toHaveAccessibleName(/Flashcard, answer,/); await expect(card).not.toContainText('Toukei');
+  await toggleStudyOption(page, 'Romaji OFF');
+  await expect(card).toHaveAccessibleName(/Flashcard, answer,/); await expect(card).toContainText('Toukei');
+  await card.click(); await expect(card).toHaveAccessibleName(/Flashcard, question,/); await expect(card).not.toContainText('Toukei');
+  await toggleStudyOption(page, 'Romaji ON');
+  await toggleStudyOption(page, 'Card order: Ordered');
   await card.focus();
   const words: string[] = [];
   for (let i = 0; i < 3; i++) {
-    await expect(page.locator('.study-heading > span')).toHaveText(`${i + 1} / 3`);
-    await expect(card).toContainText('FRONT'); words.push(await page.locator('.card-word').innerText());
-    if (i === 0) { await page.keyboard.press('Space'); await expect(card).toContainText('BACK'); await page.keyboard.press('Space'); }
+    await expect(page.locator('.study-position')).toHaveText(`${i + 1} / 3`);
+    await expect(card).toHaveAccessibleName(/Flashcard, question,/); words.push(await page.locator('.card-word').innerText());
+    if (i === 0) { await page.keyboard.press('Space'); await expect(card).toHaveAccessibleName(/Flashcard, answer,/); await page.keyboard.press('Space'); }
     if (i < 2) await page.keyboard.press('ArrowRight');
   }
   expect(new Set(words).size).toBe(3);
-  await page.keyboard.press('ArrowLeft'); await expect(page.locator('.study-heading > span')).toHaveText('2 / 3'); await expect(page.locator('.card-word')).toHaveText(words[1]);
-  await page.keyboard.press('ArrowRight'); await expect(page.locator('.study-heading > span')).toHaveText('3 / 3'); await expect(page.locator('.card-word')).toHaveText(words[2]);
-  await page.getByRole('button', { name: 'Finish' }).click();
+  await page.keyboard.press('ArrowLeft'); await expect(page.locator('.study-position')).toHaveText('2 / 3'); await expect(page.locator('.card-word')).toHaveText(words[1]);
+  await page.keyboard.press('ArrowRight'); await expect(page.locator('.study-position')).toHaveText('3 / 3'); await expect(page.locator('.card-word')).toHaveText(words[2]);
+  await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('heading', { name: 'You’ve reached the end.' })).toBeVisible();
   await page.getByRole('button', { name: 'Study again', exact: true }).click();
   await expect(page.locator('.card-word')).toHaveText(words[0]);
-  await page.getByRole('button', { name: 'Card order: Random', exact: true }).click();
+  await toggleStudyOption(page, 'Card order: Random');
   await expect(card).toContainText('Statistics');
-  await page.getByRole('button', { name: 'Study direction: English to Japanese', exact: true }).click();
+  await toggleStudyOption(page, 'Study direction: English to Japanese');
   await expect(card).toContainText('統計');
+});
+
+test('study options stay in the menu and dismiss without flipping the card', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await importVocabulary(page);
+  await page.getByRole('button', { name: 'Study deck', exact: true }).click();
+  const card = page.locator('.flashcard');
+  const trigger = page.getByRole('button', { name: 'Study options', exact: true });
+  const panel = page.getByRole('group', { name: 'Study preferences' });
+  await expect(panel).toHaveCount(0);
+  await trigger.click();
+  await expect(panel.getByRole('button')).toHaveCount(3);
+  const romaji = panel.getByRole('button').nth(2);
+  await romaji.focus(); await page.keyboard.press('Space');
+  await expect(romaji).toHaveAttribute('aria-pressed', 'true');
+  await expect(card).toHaveAccessibleName(/Flashcard, question,/);
+  await page.keyboard.press('ArrowRight'); await expect(page.locator('.study-position')).toHaveText('1 / 3');
+  await page.screenshot({ path: 'test-results/mobile-study-menu.png', fullPage: true });
+  await page.keyboard.press('Escape'); await expect(panel).toHaveCount(0); await expect(trigger).toBeFocused();
+  await trigger.click();
+  await panel.getByRole('button', { name: 'Study direction: Japanese to English', exact: true }).click();
+  await expect(panel.getByRole('button', { name: 'Study direction: English to Japanese', exact: true })).toBeVisible();
+  await page.locator('.study-menu-backdrop').click();
+  await expect(panel).toHaveCount(0); await expect(card).toHaveAccessibleName(/Flashcard, question, English/);
+  await expect(card).not.toContainText('Toukei');
+  await page.reload(); await page.getByRole('button', { name: 'Study deck', exact: true }).click();
+  await expect(card).toHaveAccessibleName(/Flashcard, question, English/);
+  await trigger.click(); await expect(panel.getByRole('button', { name: 'Romaji ON', exact: true })).toBeVisible();
 });
 
 test.describe('touch navigation', () => {
@@ -167,7 +207,7 @@ test.describe('touch navigation', () => {
     await importVocabulary(page);
     await page.getByRole('button', { name: 'Study deck', exact: true }).click();
     const card = page.locator('.flashcard');
-    const counter = page.locator('.study-heading > span');
+    const counter = page.locator('.study-position');
     const native = browserName === 'chromium' ? await context.newCDPSession(page) : null;
     const swipe = async (right: boolean) => {
       if (!native) { await cardGesture(page, right ? [[100, 200], [170, 200], [240, 200]] : [[240, 200], [170, 200], [100, 200]]); return; }
@@ -177,15 +217,14 @@ test.describe('touch navigation', () => {
       for (let step = 1; step <= 3; step++) await native.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + (right ? 1 : -1) * step * 40, y, id: 1 }] });
       await native.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     };
-    await card.tap(); await expect(card).toContainText('BACK');
-    await swipe(false); await expect(counter).toHaveText('1 / 3'); await expect(card).toContainText('BACK');
-    await swipe(true); await expect(counter).toHaveText('2 / 3'); await expect(card).toContainText('傾向'); await expect(card).toContainText('FRONT');
-    await swipe(false); await expect(counter).toHaveText('1 / 3'); await expect(card).toContainText('統計'); await expect(card).toContainText('FRONT');
-    await page.getByRole('button', { name: 'Card order: Ordered', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Card order: Random', exact: true })).toBeVisible();
+    await card.tap(); await expect(card).toHaveAccessibleName(/Flashcard, answer,/);
+    await swipe(false); await expect(counter).toHaveText('1 / 3'); await expect(card).toHaveAccessibleName(/Flashcard, answer,/);
+    await swipe(true); await expect(counter).toHaveText('2 / 3'); await expect(card).toContainText('傾向'); await expect(card).toHaveAccessibleName(/Flashcard, question,/);
+    await swipe(false); await expect(counter).toHaveText('1 / 3'); await expect(card).toContainText('統計'); await expect(card).toHaveAccessibleName(/Flashcard, question,/);
+    await toggleStudyOption(page, 'Card order: Ordered');
     const words: string[] = [];
     for (let i = 0; i < 3; i++) {
-      await expect(counter).toHaveText(`${i + 1} / 3`); await expect(card).toContainText('FRONT');
+      await expect(counter).toHaveText(`${i + 1} / 3`); await expect(card).toHaveAccessibleName(/Flashcard, question,/);
       words.push(await page.locator('.card-word').innerText());
       if (i < 2) await swipe(true);
     }
@@ -193,9 +232,35 @@ test.describe('touch navigation', () => {
     await swipe(false); await expect(counter).toHaveText('2 / 3'); await expect(page.locator('.card-word')).toHaveText(words[1]);
     await swipe(true); await expect(counter).toHaveText('3 / 3'); await expect(page.locator('.card-word')).toHaveText(words[2]);
     await swipe(true); await expect(page.getByRole('heading', { name: 'You’ve reached the end.' })).toBeVisible();
-    await page.getByRole('button', { name: 'Previous card' }).click();
-    await expect(card).toContainText('FRONT'); await expect(page.locator('.card-word')).toHaveText(words[2]);
+    await page.keyboard.press('ArrowLeft');
+    await expect(card).toHaveAccessibleName(/Flashcard, question,/); await expect(page.locator('.card-word')).toHaveText(words[2]);
     if (native) await native.detach();
+  });
+
+  test('long sentences remain scrollable in the larger portrait and landscape card', async ({ page }) => {
+    await importVocabulary(page);
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await page.getByLabel('japanese row 1', { exact: true }).fill('これは長い文章です。'.repeat(40));
+    await page.getByLabel('english row 1', { exact: true }).fill('This is a long sentence that must remain readable. '.repeat(30));
+    await page.getByRole('heading', { name: 'Everyday Japanese', exact: true }).click();
+    await expect(page.locator('.compact-head').getByRole('status')).toHaveText('All changes saved');
+    await page.getByRole('button', { name: 'Back to decks' }).click();
+    await page.getByRole('button', { name: 'Study deck', exact: true }).click();
+    const card = page.locator('.flashcard');
+    const checkScrollable = async () => {
+      await expect.poll(() => card.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+      await expect.poll(() => card.evaluate(el => el.scrollTop)).toBe(0);
+      const start = await card.evaluate(el => ({ card: el.getBoundingClientRect().top, text: el.querySelector('.card-word')!.getBoundingClientRect().top }));
+      expect(start.text).toBeGreaterThanOrEqual(start.card);
+      await card.evaluate(el => { el.scrollTop = el.scrollHeight; });
+      const end = await card.evaluate(el => ({ card: el.getBoundingClientRect().bottom, text: el.querySelector('.card-word')!.getBoundingClientRect().bottom, scroll: el.scrollTop }));
+      expect(end.scroll).toBeGreaterThan(0); expect(end.text).toBeLessThanOrEqual(end.card + 1);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
+    };
+    await page.setViewportSize({ width: 390, height: 568 }); await checkScrollable();
+    await card.tap(); await expect(card).toHaveAccessibleName(/Flashcard, answer, English/); await checkScrollable();
+    await page.setViewportSize({ width: 844, height: 390 });
+    await card.evaluate(el => { el.scrollTop = 0; }); await checkScrollable();
   });
 
   test('taps flip while short, vertical, diagonal, cancelled and multitouch gestures do not navigate', async ({ page }) => {
@@ -210,17 +275,17 @@ test.describe('touch navigation', () => {
       [[100, 200], [104, 240], [240, 250]],
     ] as Array<Array<[number, number]>>) {
       await cardGesture(page, points);
-      await expect(page.locator('.study-heading > span')).toHaveText('1 / 3'); await expect(card).toContainText('FRONT');
+      await expect(page.locator('.study-position')).toHaveText('1 / 3'); await expect(card).toHaveAccessibleName(/Flashcard, question,/);
     }
     for (const mode of ['cancel', 'multi'] as const) {
       await cardGesture(page, [[100, 200], [240, 200]], mode);
-      await expect(page.locator('.study-heading > span')).toHaveText('1 / 3'); await expect(card).toContainText('FRONT');
+      await expect(page.locator('.study-position')).toHaveText('1 / 3'); await expect(card).toHaveAccessibleName(/Flashcard, question,/);
     }
-    await card.tap(); await expect(card).toContainText('BACK');
-    await card.tap(); await expect(card).toContainText('FRONT');
+    await card.tap(); await expect(card).toHaveAccessibleName(/Flashcard, answer,/);
+    await card.tap(); await expect(card).toHaveAccessibleName(/Flashcard, question,/);
     await cardGesture(page, [[100, 200], [240, 200]]);
-    await expect(page.locator('.study-heading > span')).toHaveText('2 / 3'); await expect(card).toContainText('FRONT');
-    await card.tap(); await expect(card).toContainText('BACK');
+    await expect(page.locator('.study-position')).toHaveText('2 / 3'); await expect(card).toHaveAccessibleName(/Flashcard, question,/);
+    await card.tap(); await expect(card).toHaveAccessibleName(/Flashcard, answer,/);
   });
 });
 
@@ -256,28 +321,30 @@ test('mobile layouts and offline cached app survive reload and editing', async (
   await expect(page.getByRole('heading', { name: 'Everyday Japanese', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Study deck', exact: true }).click();
   await expect(page.locator('.flashcard')).toContainText('統計');
-  const controls = page.getByRole('group', { name: 'Study preferences' });
-  await expect(controls.getByRole('button')).toHaveCount(3);
-  const checkCompactControls = async () => {
-    const sizes = await controls.getByRole('button').evaluateAll(buttons => buttons.map(button => {
-      const box = button.getBoundingClientRect(); return { width: box.width, height: box.height, top: box.top };
-    }));
-    for (const size of sizes) { expect(size.width).toBe(44); expect(size.height).toBe(44); expect(size.top).toBe(sizes[0].top); }
-    expect((await controls.boundingBox())!.height).toBe(44);
+  const options = page.getByRole('button', { name: 'Study options', exact: true });
+  const checkFocusedStudy = async () => {
+    await expect(page.getByRole('group', { name: 'Study preferences' })).toHaveCount(0);
+    await expect(page.locator('.study-navigation,.study-bottom,.card-language,.flip-hint')).toHaveCount(0);
+    const cardBox = (await page.locator('.flashcard').boundingBox())!;
+    const menuBox = (await options.boundingBox())!;
+    const viewport = page.viewportSize()!;
+    expect(cardBox.height).toBeGreaterThan(viewport.height * 0.5);
+    const navigation = (await page.locator('.sidebar').boundingBox())!;
+    const availableBottom = navigation.width > viewport.width * 0.8 ? navigation.y : viewport.height;
+    expect(cardBox.y + cardBox.height).toBeLessThanOrEqual(availableBottom);
+    expect(menuBox.width).toBe(44); expect(menuBox.height).toBe(44);
+    expect(menuBox.x + menuBox.width).toBeGreaterThanOrEqual(cardBox.x + cardBox.width - 1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
+    expect(await page.evaluate(() => document.documentElement.scrollHeight > window.innerHeight)).toBe(false);
   };
-  await checkCompactControls();
+  await checkFocusedStudy();
   await page.setViewportSize({ width: 320, height: 844 });
-  await checkCompactControls();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
+  await checkFocusedStudy();
   await page.setViewportSize({ width: 390, height: 844 });
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
-  expect(overflow).toBe(false);
-  const bounds = await page.locator('.study-navigation').boundingBox();
-  expect(bounds!.y + bounds!.height).toBeLessThan(844 - 66);
   await page.screenshot({ path: 'test-results/mobile-study.png', fullPage: true });
   await page.setViewportSize({ width: 844, height: 390 });
   await expect(page.locator('.flashcard')).toBeVisible();
-  await checkCompactControls();
+  await checkFocusedStudy();
   expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('button', { name: 'Back to decks' }).click();

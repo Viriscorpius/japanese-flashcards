@@ -67,3 +67,11 @@
 - Preserved vertical scrolling of long cards and pinch zoom, and added a small swipe hint for touch screens.
 - Validation: all 11 Vitest tests, all 14 Edge/WebKit browser cases, TypeScript, production build, and Git whitespace checks pass. Gesture checks include native Chromium touch injection and synthesized touch/compatibility-click sequences; actual iPhone hardware testing is not claimed.
 - User approved publication. Commit `939f3dc` deployed successfully in GitHub Actions run `52048188559`. Build and deploy jobs passed; verified the public page responds with HTTP 200 and serves the swipe-navigation JavaScript, touch-scrolling CSS, and swipe hint.
+
+## Focused study screen
+- Moved direction, ordered/random mode, and Romaji into a three-dot Study options menu at the top right. Menu rows show their current values, save changes automatically, and support Escape or outside-tap dismissal without flipping the card. Study shortcuts pause while the menu is open.
+- Removed visible Previous/Next controls, front/back and language labels, restart/reshuffle controls during study, and all flip/swipe/keyboard hints. Kept tap-to-flip, swipe navigation, desktop keyboard navigation, and the end-of-deck completion choices.
+- Replaced the separate back link and large header with a compact back arrow, title, count, and menu button. Hid the decorative top bar during study. The card now fills the remaining viewport while respecting the existing bottom/side navigation and safe-area padding.
+- Long cards scroll from the start without clipped text; changing vocabulary item, direction, or card side resets the card's scroll position.
+- Validation: 11 Vitest tests, all 18 Edge/WebKit browser cases (including targeted reruns after correcting the layout test's side-navigation allowance), TypeScript, production build, and whitespace checks passed. Verified 320/390-pixel portrait and 844 × 390 landscape layouts, menu keyboard/touch dismissal, persisted preferences, long Japanese/English sentences, swipes, and offline use. Inspected mobile study and open-menu screenshots.
+- Public deployment awaits approval under the original project brief.

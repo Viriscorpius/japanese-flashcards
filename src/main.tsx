@@ -6,7 +6,7 @@ import { db, defaults, uid, createDeck, deleteDeck, duplicateDeck, appendCards, 
 import './styles.css';
 
 type Screen = 'decks' | 'editor' | 'study' | 'settings';
-type IconName = 'decks' | 'study' | 'settings' | 'plus' | 'arrow' | 'upload' | 'search' | 'more' | 'close' | 'ordered' | 'shuffle';
+type IconName = 'decks' | 'study' | 'settings' | 'plus' | 'arrow' | 'upload' | 'search' | 'more' | 'close';
 function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   const paths: Record<IconName, React.ReactNode> = {
     decks: <><rect x="4" y="5" width="14" height="16" rx="2"/><path d="M8 2h11a2 2 0 0 1 2 2v13M8 10h6M8 14h6"/></>,
@@ -17,8 +17,6 @@ function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
     search: <><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></>,
     more: <><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></>,
     close: <path d="m6 6 12 12M6 18 18 6"/>,
-    ordered: <><path d="M10 6h10M10 12h10M10 18h10M4 5h1v3M3.5 11.5c0-2 3-2 3 0 0 1-3 2-3 3h3M4 18h2m-2-1c3-1 3 4 0 3"/></>,
-    shuffle: <><path d="M3 6h3c5 0 7 12 12 12h3m-4-4 4 4-4 4M3 18h3c2 0 3.5-2 5-5m2-3c1.5-2.5 3-4 5-4h3m-4-4 4 4-4 4"/></>,
   };
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
 }
@@ -186,6 +184,16 @@ function ImportModal({ decks, initial, close, run, done }: { decks: Deck[]; init
 function Study({ deck, decks, choose, settings, updateSettings, back }: { deck: Deck | null; decks: Deck[]; choose: (d: Deck) => void; settings: Settings; updateSettings: (s: Partial<Settings>) => void; back: () => void }) {
   const cards = useLiveQuery<Card[]>(() => deck ? db.cards.where('deckId').equals(deck.id).sortBy('sortOrder') : Promise.resolve([] as Card[]), [deck?.id]);
   const [sequence, setSequence] = useState<Card[]>([]); const [index, setIndex] = useState(0); const [flipped, setFlipped] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const optionsButton = useRef<HTMLButtonElement>(null);
+  const cardElement = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => { if (cardElement.current) cardElement.current.scrollTop = 0; }, [sequence[index]?.id, flipped, settings.studyDirection]);
+  useEffect(() => {
+    if (!optionsOpen) return;
+    const dismiss = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); setOptionsOpen(false); optionsButton.current?.focus(); } };
+    document.addEventListener('keydown', dismiss);
+    return () => document.removeEventListener('keydown', dismiss);
+  }, [optionsOpen]);
   useLayoutEffect(() => { if (!cards) return; const valid = cards.filter(c => c.japanese.trim() && c.english.trim()); setSequence(settings.studyOrder === 'random' ? shuffle(valid) : valid); setIndex(0); setFlipped(false); }, [cards, settings.studyOrder]);
   useLayoutEffect(() => setFlipped(false), [settings.studyDirection]);
   const previous = () => { setIndex(i => Math.max(0, i - 1)); setFlipped(false); };
@@ -220,31 +228,32 @@ function Study({ deck, decks, choose, settings, updateSettings, back }: { deck: 
   const complete = sequence.length > 0 && index === sequence.length;
   useEffect(() => { const handler = (e: KeyboardEvent) => {
     const target = e.target as HTMLElement;
-    if (e.altKey || e.ctrlKey || e.metaKey || target.closest('input,textarea,select,dialog,[contenteditable="true"]') || !sequence.length) return;
+    if (optionsOpen || e.altKey || e.ctrlKey || e.metaKey || target.closest('input,textarea,select,dialog,[contenteditable="true"]') || !sequence.length) return;
     if (['Space', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
     if (e.code === 'Space' && !complete) setFlipped(f => !f);
     if (e.code === 'ArrowLeft') previous(); if (e.code === 'ArrowRight') next();
-  }; window.addEventListener('keydown', handler); return () => window.removeEventListener('keydown', handler); }, [sequence.length, complete]);
+  }; window.addEventListener('keydown', handler); return () => window.removeEventListener('keydown', handler); }, [sequence.length, complete, optionsOpen]);
   const restart = (random: boolean) => { if (random) { updateSettings({ studyOrder: 'random' }); setSequence(shuffle(sequence)); } setIndex(0); setFlipped(false); };
   if (!deck) return <><header className="compact-head"><div><p className="eyebrow">TAKE A MOMENT</p><h1>Ready when you are.</h1><p className="subtitle">Choose a deck to start studying.</p></div></header><div className="deck-picker">{decks.map(d => <button key={d.id} onClick={() => choose(d)}>{d.name}<Icon name="arrow"/></button>)}{!decks.length && <p>Create or import a deck in the Decks section first.</p>}</div></>;
   const current = sequence[index]; const face = current ? cardFace(current, settings.studyDirection, flipped, settings.showRomaji) : null;
-  return <section className="study-page"><button className="back text-button" onClick={back}>← Back to decks</button><div className="study-heading"><h1>{deck.name}</h1><span>{sequence.length ? Math.min(index + 1, sequence.length) : 0} / {sequence.length}</span></div><progress aria-label="Deck progress" value={complete ? sequence.length : index} max={sequence.length || 1}/>
-    <div className="study-controls" role="group" aria-label="Study preferences">
-      <button className="study-toggle" aria-label={`Study direction: ${settings.studyDirection === 'JE' ? 'Japanese to English' : 'English to Japanese'}`} aria-pressed={settings.studyDirection === 'EJ'} title={`${settings.studyDirection === 'JE' ? 'Japanese → English' : 'English → Japanese'} · Tap to switch direction`} onClick={() => { setFlipped(false); updateSettings({ studyDirection: settings.studyDirection === 'JE' ? 'EJ' : 'JE' }); }}>
-        <span className="toggle-direction" aria-hidden="true">{settings.studyDirection === 'JE' ? 'J→E' : 'E→J'}</span>
-      </button>
-      <button className="study-toggle" aria-label={`Card order: ${settings.studyOrder === 'ordered' ? 'Ordered' : 'Random'}`} aria-pressed={settings.studyOrder === 'random'} title={`${settings.studyOrder === 'ordered' ? 'Ordered' : 'Random'} · Tap to switch order`} onClick={() => updateSettings({ studyOrder: settings.studyOrder === 'ordered' ? 'random' : 'ordered' })}>
-        <Icon name={settings.studyOrder === 'ordered' ? 'ordered' : 'shuffle'} size={22}/>
-      </button>
-      <button className="study-toggle" aria-label={`Romaji ${settings.showRomaji ? 'ON' : 'OFF'}`} aria-pressed={settings.showRomaji} title={`Romaji ${settings.showRomaji ? 'ON · Tap to hide' : 'OFF · Tap to show on answers'}`} onClick={() => updateSettings({ showRomaji: !settings.showRomaji })}>
-        <span className="toggle-romaji" aria-hidden="true">Aa</span><span className="toggle-state" aria-hidden="true">{settings.showRomaji ? 'ON' : 'OFF'}</span>
-      </button>
-    </div>
-    {!cards ? <div className="study-empty">Loading cards…</div> : !sequence.length ? <div className="study-empty"><h2>No complete cards yet.</h2><p>Add vocabulary with both Japanese and English to this deck.</p><button onClick={back}>Return to decks</button></div> : complete ? <div className="completion"><span lang="ja">おつかれさま</span><h2>You’ve reached the end.</h2><p>Take another pass, or come back whenever you like.</p><button className="primary" onClick={() => restart(false)}>Study again</button><button onClick={() => restart(true)}>Reshuffle and study again</button><button className="text-button" onClick={previous}>← Previous card</button><button className="text-button" onClick={back}>Return to decks</button></div> : <>
-      <button className="flashcard" aria-label={`Flashcard, ${face?.japanese ? 'Japanese' : 'English'} side. Tap to flip. Swipe right for next, left for previous.`} onTouchStart={startSwipe} onTouchMove={trackSwipe} onTouchEnd={endSwipe} onTouchCancel={() => { swipe.current = null; suppressTap.current = true; }} onClick={event => { if (suppressTap.current && event.detail !== 0) { suppressTap.current = false; return; } setFlipped(f => !f); }}><span className="card-language">{face?.japanese ? 'JAPANESE' : 'ENGLISH'} · {flipped ? 'BACK' : 'FRONT'}</span><span className="card-word" lang={face?.japanese ? 'ja' : 'en'} style={{ fontSize: face?.japanese ? settings.japaneseFontSize : settings.englishFontSize }}>{face?.text}{face?.romaji && <span className="romaji" style={{ fontSize: settings.romajiFontSize }} lang="ja-Latn">{face.romaji}</span>}</span><span className="flip-hint">↻ &nbsp; Tap to flip<span className="swipe-hint">Swipe ← previous · next →</span></span></button>
-      <div className="study-navigation"><button disabled={index === 0} onClick={previous}>← Previous</button><span>{flipped ? 'Back of card' : 'Front of card'}</span><button className="primary" onClick={next}>{index === sequence.length - 1 ? 'Finish' : 'Next'} →</button></div>
+  return <section className="study-page">
+    <header className="study-heading">
+      <button className="icon-button study-back" aria-label="Back to decks" title="Back to decks" onClick={back}><Icon name="arrow"/></button>
+      <div className="study-title"><h1 title={deck.name}>{deck.name}</h1><span className="study-position">{sequence.length ? Math.min(index + 1, sequence.length) : 0} / {sequence.length}</span></div>
+      {optionsOpen && <button className="study-menu-backdrop" aria-label="Close study options" tabIndex={-1} onClick={() => { setOptionsOpen(false); optionsButton.current?.focus(); }}/>}
+      <div className="study-menu">
+        <button ref={optionsButton} className="icon-button study-menu-trigger" aria-label="Study options" title="Study options" aria-expanded={optionsOpen} aria-controls="study-preferences" onClick={() => setOptionsOpen(open => !open)}><Icon name="more"/></button>
+        {optionsOpen && <div id="study-preferences" className="study-menu-panel" role="group" aria-label="Study preferences">
+          <button className="study-option" aria-label={`Study direction: ${settings.studyDirection === 'JE' ? 'Japanese to English' : 'English to Japanese'}`} aria-pressed={settings.studyDirection === 'EJ'} onClick={() => { setFlipped(false); updateSettings({ studyDirection: settings.studyDirection === 'JE' ? 'EJ' : 'JE' }); }}><span>Direction</span><strong>{settings.studyDirection === 'JE' ? 'J → E' : 'E → J'}</strong></button>
+          <button className="study-option" aria-label={`Card order: ${settings.studyOrder === 'ordered' ? 'Ordered' : 'Random'}`} aria-pressed={settings.studyOrder === 'random'} onClick={() => updateSettings({ studyOrder: settings.studyOrder === 'ordered' ? 'random' : 'ordered' })}><span>Order</span><strong>{settings.studyOrder === 'ordered' ? 'Ordered' : 'Random'}</strong></button>
+          <button className="study-option" aria-label={`Romaji ${settings.showRomaji ? 'ON' : 'OFF'}`} aria-pressed={settings.showRomaji} onClick={() => updateSettings({ showRomaji: !settings.showRomaji })}><span>Romaji</span><strong>{settings.showRomaji ? 'ON' : 'OFF'}</strong></button>
+        </div>}
+      </div>
+    </header>
+    <progress aria-label="Deck progress" value={complete ? sequence.length : index} max={sequence.length || 1}/>
+    {!cards ? <div className="study-empty">Loading cards…</div> : !sequence.length ? <div className="study-empty"><h2>No complete cards yet.</h2><p>Add vocabulary with both Japanese and English to this deck.</p><button onClick={back}>Return to decks</button></div> : complete ? <div className="completion"><span lang="ja">おつかれさま</span><h2>You’ve reached the end.</h2><p>Take another pass, or come back whenever you like.</p><button className="primary" onClick={() => restart(false)}>Study again</button><button onClick={() => restart(true)}>Reshuffle and study again</button><button className="text-button" onClick={back}>Return to decks</button></div> : <>
+      <button ref={cardElement} className="flashcard" aria-label={`Flashcard, ${flipped ? 'answer' : 'question'}, ${face?.japanese ? 'Japanese' : 'English'}. Tap to flip. Swipe right for next, left for previous.`} onTouchStart={startSwipe} onTouchMove={trackSwipe} onTouchEnd={endSwipe} onTouchCancel={() => { swipe.current = null; suppressTap.current = true; }} onClick={event => { if (suppressTap.current && event.detail !== 0) { suppressTap.current = false; return; } setFlipped(f => !f); }}><span className="card-word" lang={face?.japanese ? 'ja' : 'en'} style={{ fontSize: face?.japanese ? settings.japaneseFontSize : settings.englishFontSize }}>{face?.text}{face?.romaji && <span className="romaji" style={{ fontSize: settings.romajiFontSize }} lang="ja-Latn">{face.romaji}</span>}</span></button>
     </>}
-    {sequence.length > 0 && !complete && <div className="study-bottom"><button className="text-button" onClick={() => restart(false)}>Restart deck</button>{settings.studyOrder === 'random' && <button className="text-button" onClick={() => restart(true)}>Reshuffle</button>}<span>Space to flip · ← → to move</span></div>}
   </section>;
 }
 
