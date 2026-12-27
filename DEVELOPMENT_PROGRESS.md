@@ -134,3 +134,10 @@
 - Added browser coverage for view switching, persistence, menu dismissal and mutual exclusion, narrow layouts, and study/edit/search in List view. Increased the long-list scroll fixture to suit the smaller tiles and extended backup checks.
 - Validation: TypeScript and production build passed; all 11 unit tests passed. All 26 existing Edge/WebKit browser cases passed, and the two new view-selection cases passed after correcting their editor Back button selector. Verified List/Grid persistence, search, study/edit navigation, menu dismissal/switching, and 320-pixel layout. Inspected mobile List and Grid screenshots. Physical iPhone testing is not claimed.
 - User approved publication. Commit `a905477` deployed successfully in GitHub Actions run `52111783371`. Build and deploy jobs passed; verified the deployed commit, public HTTP 200 response, Deck view menu, List/Grid choices and saved preference, compact/list CSS, and absence of Japanese deck tile icons in the live assets.
+
+
+## Keep grid deck menus on-screen
+- Anchored each deck options panel to the deck tile and constrained its width to the available tile space. Left-column compact cards no longer position their right-aligned menu beyond the visible list.
+- Added regression coverage for both cards at 320, 390, 760, and 1440 pixels, checking menu horizontal bounds and hit-testing all actions for usability.
+- Validation: TypeScript and production build passed; all 10 affected Edge/WebKit checks passed, covering the new bounds regression, List/Grid switching, deck lifecycle/editing, import/export, and mobile/offline use. Inspected the left-column mobile menu screenshot. Physical iPhone testing is not claimed.
+- Public deployment awaits user approval, as required by the original project brief.

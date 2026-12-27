@@ -160,6 +160,34 @@ test('compact decks switch between persistent grid and list views', async ({ pag
   await expect(page.locator('.deck-grid')).not.toHaveClass(/deck-list/);
 });
 
+test('deck options stay inside the visible list in either grid column', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await importVocabulary(page);
+  await page.getByLabel('Options for Everyday Japanese', { exact: true }).click();
+  await page.getByRole('button', { name: 'Duplicate', exact: true }).click();
+  await page.getByLabel('Options for Everyday Japanese', { exact: true }).click();
+  for (const width of [390, 320, 760, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const index of [0, 1]) {
+      const deck = page.locator('.deck').nth(index);
+      await deck.locator('summary').click();
+      const menu = deck.locator('.menu-content');
+      const box = (await menu.boundingBox())!;
+      const list = (await page.locator('.collection').boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(list.x);
+      expect(box.x + box.width).toBeLessThanOrEqual(list.x + list.width);
+      for (const button of await menu.getByRole('button').all()) {
+        expect(await button.evaluate(el => {
+          const rect = el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+        })).toBe(true);
+      }
+      if (width === 390) await page.screenshot({ path: `test-results/grid-menu-${index}-${test.info().project.name}.png` });
+      await deck.locator('summary').click();
+    }
+  }
+});
+
 test('deck lifecycle, spreadsheet editing, mapping, duplicate import, and persistence', async ({ page }) => {
   await importVocabulary(page);
   await expect(page.getByRole('button', { name: 'Study deck', exact: true })).toHaveCount(0);

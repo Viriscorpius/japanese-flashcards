@@ -87,3 +87,8 @@ html.decks-open body{position:fixed;inset:0}
 .deck-list .deck-count{grid-column:1; margin:0}
 .deck-list .deck-menu{grid-row:1/3;align-self:center}
 @media(max-width:760px){.deck{padding:10px}.deck h3{font-size:15px}.deck-list .deck{padding:7px 12px}}
+
+/* Anchor tile menus to the card so narrow left-column tiles cannot push them off-screen. */
+.deck{position:relative}
+.deck>.deck-menu{position:static}
+.deck>.deck-menu>.menu-content{right:10px;top:54px;width:min(180px,calc(100% - 20px))}
