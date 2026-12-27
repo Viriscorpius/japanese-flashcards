@@ -155,4 +155,4 @@
 - Close the containing deck options menu after a button is selected. Edit, Rename, Duplicate, Import into deck, Export CSV, and Delete deck retain their existing actions.
 - Added touch coverage for all six options in Grid and List views, checking dialog actions, downloads, duplication, and editor navigation. Updated existing workflows to reopen the menu between actions.
 - Validation: TypeScript and production build passed; all 16 affected Edge/WebKit browser checks passed, including every menu action in both layouts, outside taps, bounds, search, scrolling, and offline use. Physical iPhone testing is not claimed.
-- Public deployment awaits user approval, as required by the original project brief.
+- User approved publication. Commit `f99e739` deployed successfully in GitHub Actions run `52181875070`. Build and deploy jobs passed; verified the deployed commit, public HTTP 200 response, and deck menu button-selection handler that closes the containing details element in the live JavaScript bundle.
