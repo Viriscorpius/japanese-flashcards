@@ -108,4 +108,4 @@
 - Flush the last drag position once on release before starting the transition, and cancel queued frames on reset, interruption, and cleanup to prevent stale position writes.
 - Softened settling to a 280 ms easing curve and added back-face compositing hints. Reduced-motion handling and the fixed page remain intact.
 - Validation: TypeScript and production build passed; all 14 affected Edge/WebKit gesture, study, viewport, long-text, and reduced-motion checks passed. Extended finger-tracking coverage with a burst of touch samples. No physical iPhone frame-rate measurement or hardware testing is claimed.
-- Public deployment awaits approval under the original project brief.
+- User approved publication. Commit `21dc4f5` deployed successfully in GitHub Actions run `52108346393`. Build and deploy jobs passed; verified the deployed commit, public HTTP 200 response, live swipe-animation bundle, and minified 280 ms softer easing in the public stylesheet.
