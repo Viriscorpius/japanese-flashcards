@@ -94,4 +94,4 @@
 - Gave the header and top safe area an opaque background and removed the remaining application backdrop blur. This targets the app's scroll/edge behavior; no physical iPhone or native Safari chrome testing is claimed.
 - Captured page scroll before entering study, then restored it after Decks renders on return. Verified normal Decks scrolling resumes after the lock is removed.
 - Validation: TypeScript and production build pass. All existing browser flows passed in the initial run; after fixing the newly exposed scroll-restoration timing, all eight affected viewport/study/long-text/mobile checks passed in Edge and WebKit. Desktop WebKit lacks some overscroll CSS support, so the fixed-body lock also serves as the fallback. Inspected the stable mobile study screenshot.
-- Public deployment awaits approval under the original project brief.
+- User approved publication. Commit `21e63c5` deployed successfully in GitHub Actions run `52052784155`. Build and deploy jobs passed; verified the deployed commit, public HTTP 200 response, viewport-lock JavaScript, overscroll-prevention and solid-top CSS, and absence of application backdrop blur in the live stylesheet.
