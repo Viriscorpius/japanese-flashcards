@@ -203,6 +203,47 @@ test('study options stay in the menu and dismiss without flipping the card', asy
 test.describe('touch navigation', () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
 
+  test('study viewport stays fixed and returning to Decks restores normal scrolling', async ({ page }) => {
+    await importVocabulary(page);
+    const originalOptions = page.getByLabel('Options for Everyday Japanese', { exact: true });
+    await originalOptions.click();
+    for (let i = 0; i < 10; i++) {
+      await page.getByRole('button', { name: 'Duplicate', exact: true }).click();
+      await expect(page.locator('.deck')).toHaveCount(i + 2);
+    }
+    await originalOptions.click();
+    const study = page.locator('.deck').last().getByRole('button', { name: 'Study deck', exact: true });
+    await study.scrollIntoViewIfNeeded();
+    const savedScroll = await page.evaluate(() => window.scrollY);
+    expect(savedScroll).toBeGreaterThan(0);
+    await study.click();
+    await expect(page.locator('html')).toHaveClass(/study-open/);
+    await expect(page.locator('html')).toHaveCSS('overflow-y', 'hidden');
+    await expect(page.locator('body')).toHaveCSS('position', 'fixed');
+    const card = page.locator('.flashcard');
+    if (await page.evaluate(() => CSS.supports('overscroll-behavior-y', 'none'))) await expect(card).toHaveCSS('overscroll-behavior-y', 'none');
+    for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
+      await page.setViewportSize(viewport);
+      const header = page.locator('.study-heading');
+      const top = (await header.boundingBox())!.y;
+      const box = (await card.boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.wheel(0, 600); await page.mouse.wheel(0, -600);
+      await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+      expect((await header.boundingBox())!.y).toBe(top);
+      expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(viewport.height);
+      const appearance = await header.evaluate(el => ({ blur: getComputedStyle(el).getPropertyValue('backdrop-filter') || getComputedStyle(el).getPropertyValue('-webkit-backdrop-filter') || 'none', color: getComputedStyle(el).backgroundColor }));
+      expect(appearance.blur).toBe('none'); expect(appearance.color).not.toBe('rgba(0, 0, 0, 0)');
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({ path: 'test-results/mobile-study-stable.png', fullPage: true });
+    await page.getByRole('button', { name: 'Back to decks', exact: true }).click();
+    await expect(page.locator('html')).not.toHaveClass(/study-open/);
+    await expect(page.locator('body')).toHaveCSS('position', 'static');
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(savedScroll);
+  });
+
   test('left swipes advance and right swipes retrace ordered and random decks', async ({ page, context, browserName }) => {
     await importVocabulary(page);
     await page.getByRole('button', { name: 'Study deck', exact: true }).click();

@@ -64,6 +64,8 @@ Exported CSV has a UTF-8 BOM for Excel compatibility. Export preserves vocabular
 
 The study screen has a small header with a back arrow, deck title, card count, and three-dot **Study options** button at the top right. The flashcard fills the remaining space, with no visible front/back labels, navigation buttons, restart controls, or shortcut hints.
 
+While a deck is open, the study viewport stays fixed and does not scroll or pass overscroll to the underlying page. Long sentences can still scroll inside the card. The header and top safe area use a solid background, with no application blur. Returning to Decks restores the previous page position and normal scrolling.
+
 Tap the card to flip. On a touch screen, swipe left across the card for Next and right for Previous. Swipes follow the current ordered or shuffled sequence and reveal each new card's question. Vertical gestures scroll long cards; small movements, diagonal/vertical drags, cancelled gestures, and multi-finger gestures do not navigate. The last left swipe opens the completion screen. Space flips, and left/right arrows navigate on desktop. Shortcuts pause while editing text, using a select, or a dialog or study menu is open. Enter also flips a focused flashcard.
 
 Open **Study options** to change direction, ordered/random mode, or Romaji visibility. Each menu row shows the current state and switches it when tapped. Tap outside the menu or press Escape to dismiss it; dismissing the menu does not flip the card. Preferences are saved automatically.

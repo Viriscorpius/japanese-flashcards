@@ -31,6 +31,7 @@ function App() {
   const preferences = useLiveQuery(() => db.settings.get('preferences'), []);
   const settings = preferences || defaults;
   const [screen, setScreen] = useState<Screen>('decks');
+  const studyReturnScroll = useRef(0);
   const [active, setActive] = useState<Deck | null>(null);
   const [search, setSearch] = useState('');
   const [notice, setNotice] = useState(''); const [error, setError] = useState('');
@@ -43,12 +44,25 @@ function App() {
     try { await work(); } catch (e) { setError(e instanceof Error ? e.message : 'Operation failed. Please try again.'); }
   }, []);
   useEffect(() => { document.documentElement.dataset.theme = settings.theme; }, [settings.theme]);
+  useLayoutEffect(() => {
+    if (screen !== 'study' || !active) return;
+    const previousScroll = studyReturnScroll.current;
+    document.documentElement.classList.add('study-open');
+    window.scrollTo(0, 0);
+    return () => {
+      document.documentElement.classList.remove('study-open');
+      requestAnimationFrame(() => {
+        if (!document.documentElement.classList.contains('study-open')) window.scrollTo(0, previousScroll);
+      });
+    };
+  }, [screen, active?.id]);
   useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(''), 6500); return () => clearTimeout(t); }, [notice]);
   const updateSettings = (patch: Partial<Settings>) => run(async () => { await db.transaction('rw', db.settings, async () => { const current = await db.settings.get('preferences') || defaults; await db.settings.put({ ...current, ...patch }); }); });
-  const open = (view: Screen, deck?: Deck) => { if (deck) setActive(deck); setScreen(view); };
+  const navigate = (view: Screen) => { if (view === 'study' && screen !== 'study') studyReturnScroll.current = window.scrollY; setScreen(view); };
+  const open = (view: Screen, deck?: Deck) => { if (view === 'study') studyReturnScroll.current = window.scrollY; if (deck) setActive(deck); setScreen(view); };
   return <div className={`app ${screen === 'study' ? 'studying' : ''}`}>
     <aside className="sidebar"><a href="#" className="brand" onClick={e => { e.preventDefault(); setScreen('decks'); }}><span className="brand-mark" lang="ja">言</span><span>kotoba<span className="brand-sub">JAPANESE FLASHCARDS</span></span></a>
-      <nav aria-label="Main navigation">{(['decks', 'study', 'settings'] as const).map(tab => <button key={tab} aria-label={tab[0].toUpperCase() + tab.slice(1)} className={screen === tab || (tab === 'decks' && screen === 'editor') ? 'nav active' : 'nav'} onClick={() => setScreen(tab)}><Icon name={tab}/><span>{tab[0].toUpperCase() + tab.slice(1)}</span>{tab === 'decks' && <span className="nav-count">{decks.length}</span>}</button>)}</nav>
+      <nav aria-label="Main navigation">{(['decks', 'study', 'settings'] as const).map(tab => <button key={tab} aria-label={tab[0].toUpperCase() + tab.slice(1)} className={screen === tab || (tab === 'decks' && screen === 'editor') ? 'nav active' : 'nav'} onClick={() => navigate(tab)}><Icon name={tab}/><span>{tab[0].toUpperCase() + tab.slice(1)}</span>{tab === 'decks' && <span className="nav-count">{decks.length}</span>}</button>)}</nav>
       <div className="sidebar-foot"><span className="local-dot"/> Stored on this device</div>
     </aside>
     <main>
@@ -65,8 +79,8 @@ function App() {
           {decks.length > 0 && !decks.some(d => d.name.toLowerCase().includes(search.toLowerCase())) && <p className="muted">No decks match your search.</p>}
         </section>
       </>}
-      {screen === 'editor' && active && <Editor deck={active} back={() => setScreen('decks')} study={() => setScreen('study')} importRows={() => setImporting({ deckId: active.id })} run={run}/>}
-      {screen === 'study' && <Study deck={active} decks={decks} choose={setActive} settings={settings} updateSettings={updateSettings} back={() => setScreen('decks')}/>}
+      {screen === 'editor' && active && <Editor deck={active} back={() => setScreen('decks')} study={() => navigate('study')} importRows={() => setImporting({ deckId: active.id })} run={run}/>}
+      {screen === 'study' && <Study deck={active} decks={decks} choose={deck => { studyReturnScroll.current = window.scrollY; setActive(deck); }} settings={settings} updateSettings={updateSettings} back={() => setScreen('decks')}/>}
       {screen === 'settings' && <SettingsView settings={settings} update={updateSettings} run={run} notify={setNotice} restored={() => { setActive(null); }}/>}
     </main>
     {nameModal && <Modal title={nameModal.deck ? 'Rename deck' : 'Create a deck'} close={() => setNameModal(null)}><form onSubmit={e => { e.preventDefault(); if (busy) return; setBusy(true); void run(async () => { try { if (nameModal.deck) { await db.decks.update(nameModal.deck.id, { name: nameModal.name.trim(), updatedAt: Date.now() }); if (active?.id === nameModal.deck.id) setActive({ ...active, name: nameModal.name.trim() }); } else { await createDeck(nameModal.name); } setNameModal(null); } finally { setBusy(false); } }); }}><label>Deck name<input autoFocus required value={nameModal.name} onChange={e => setNameModal({ ...nameModal, name: e.target.value })} placeholder="e.g. Everyday Japanese"/></label><div className="modal-actions"><button type="button" onClick={() => setNameModal(null)}>Cancel</button><button className="primary" disabled={!nameModal.name.trim() || busy}>{nameModal.deck ? 'Save name' : 'Create deck'}</button></div></form></Modal>}

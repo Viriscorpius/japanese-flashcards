@@ -88,3 +88,10 @@
 - Updated gesture regressions for both ordered and shuffled decks, the first-card boundary, answer-side reset, compatibility-click suppression, and ignored/cancelled gestures using the new forward direction.
 - Validation: TypeScript and production build passed; all four affected Edge/WebKit gesture checks passed.
 - User approved publication. Commit `5b8b4a6` deployed successfully in GitHub Actions run `52051671883`. Build and deploy jobs passed; verified the deployed commit matches the tested correction and the public page responds with HTTP 200 and serves the new left-next/right-previous instructions without the old direction text.
+
+## Fixed study viewport and solid top area
+- Locked the document/body and study app to the viewport while an active deck is open, preventing whole-page scrolling and overscroll chaining. Added overscroll containment to the card, completion view, and study menu; long text can still scroll inside its card.
+- Gave the header and top safe area an opaque background and removed the remaining application backdrop blur. This targets the app's scroll/edge behavior; no physical iPhone or native Safari chrome testing is claimed.
+- Captured page scroll before entering study, then restored it after Decks renders on return. Verified normal Decks scrolling resumes after the lock is removed.
+- Validation: TypeScript and production build pass. All existing browser flows passed in the initial run; after fixing the newly exposed scroll-restoration timing, all eight affected viewport/study/long-text/mobile checks passed in Edge and WebKit. Desktop WebKit lacks some overscroll CSS support, so the fixed-body lock also serves as the fallback. Inspected the stable mobile study screenshot.
+- Public deployment awaits approval under the original project brief.
