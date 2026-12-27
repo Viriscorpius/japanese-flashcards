@@ -111,7 +111,7 @@ test('compact decks switch between persistent grid and list views', async ({ pag
   await importVocabulary(page);
   await page.getByLabel('Options for Everyday Japanese', { exact: true }).click();
   await page.getByRole('button', { name: 'Duplicate', exact: true }).click();
-  await page.getByLabel('Options for Everyday Japanese', { exact: true }).click();
+  await expect(page.locator('.deck-menu[open]')).toHaveCount(0);
   const first = page.locator('.deck').first();
   const second = page.locator('.deck').nth(1);
   await expect(page.locator('.deck-symbol')).toHaveCount(0);
@@ -165,7 +165,7 @@ test('deck options stay inside the visible list in either grid column', async ({
   await importVocabulary(page);
   await page.getByLabel('Options for Everyday Japanese', { exact: true }).click();
   await page.getByRole('button', { name: 'Duplicate', exact: true }).click();
-  await page.getByLabel('Options for Everyday Japanese', { exact: true }).click();
+  await expect(page.locator('.deck-menu[open]')).toHaveCount(0);
   for (const width of [390, 320, 760, 1440]) {
     await page.setViewportSize({ width, height: 844 });
     for (const index of [0, 1]) {
@@ -190,13 +190,37 @@ test('deck options stay inside the visible list in either grid column', async ({
 
 test.describe('deck menu dismissal', () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+  test('selecting any deck option closes its menu', async ({ page }) => {
+    await importVocabulary(page);
+    const deck = page.locator('.deck').first();
+    for (const view of ['grid', 'list']) {
+      await page.getByRole('button', { name: 'Deck view', exact: true }).tap();
+      await page.getByRole('button', { name: view === 'list' ? 'List view' : 'Grid view', exact: true }).tap();
+      for (const action of ['Rename', 'Import into deck', 'Delete deck', 'Duplicate', 'Export CSV', 'Edit']) {
+        await deck.locator('summary').tap();
+        const download = action === 'Export CSV' ? page.waitForEvent('download') : undefined;
+        await deck.getByRole('button', { name: action, exact: true }).tap();
+        if (action === 'Edit') {
+          await expect(page.getByLabel('japanese row 1', { exact: true })).toHaveValue('統計');
+          await page.getByRole('button', { name: 'Back to decks' }).tap();
+        }
+        await expect(deck.locator('details')).not.toHaveAttribute('open');
+        if (download) expect((await download).suggestedFilename()).toMatch(/\.csv$/);
+        if (action === 'Duplicate') await expect(page.locator('.deck')).toHaveCount(view === 'grid' ? 2 : 3);
+        if (['Rename', 'Import into deck', 'Delete deck'].includes(action)) {
+          await expect(page.getByRole('dialog')).toBeVisible();
+          await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).tap();
+        }
+      }
+    }
+  });
   test('outside taps dismiss deck menus without blocking the tapped control', async ({ page }) => {
     await importVocabulary(page);
     const first = page.locator('.deck').first();
     await first.locator('summary').tap();
     await first.getByRole('button', { name: 'Duplicate', exact: true }).tap();
     await expect(page.locator('.deck')).toHaveCount(2);
-    await first.locator('summary').tap();
+    await expect(first.locator('details')).not.toHaveAttribute('open');
     for (const view of ['grid', 'list']) {
       await page.getByRole('button', { name: 'Deck view', exact: true }).tap();
       await page.getByRole('button', { name: view === 'list' ? 'List view' : 'Grid view', exact: true }).tap();
@@ -296,6 +320,8 @@ test('file import with manual mapping, CSV export, rename, search, and bulk dele
   const csv = await readFile((await file.path())!, 'utf8');
   expect(csv).toContain('\uFEFFJapanese,English,Romaji');
   expect(csv).toContain('傾向,"A trend, tendency",Keikou');
+  await expect(page.locator('.deck-menu[open]')).toHaveCount(0);
+  await page.getByLabel('Options for File import').click();
   await page.getByRole('button', { name: 'Rename', exact: true }).click();
   await page.getByRole('dialog').getByLabel('Deck name').fill('Renamed deck');
   await page.getByRole('button', { name: 'Save name', exact: true }).click();
@@ -393,12 +419,12 @@ test.describe('touch navigation', () => {
   test('Decks header and study viewport stay fixed and deck list position is restored', async ({ page }) => {
     await importVocabulary(page);
     const originalOptions = page.getByLabel('Options for Everyday Japanese', { exact: true });
-    await originalOptions.click();
     for (let i = 0; i < 16; i++) {
+      await originalOptions.click();
       await page.getByRole('button', { name: 'Duplicate', exact: true }).click();
       await expect(page.locator('.deck')).toHaveCount(i + 2);
     }
-    await originalOptions.click();
+    await expect(page.locator('.deck-menu[open]')).toHaveCount(0);
     const deckHeader = page.locator('.decks-header');
     const headerTop = (await deckHeader.boundingBox())!.y;
     const study = page.locator('.deck').last().locator('.deck-name');
