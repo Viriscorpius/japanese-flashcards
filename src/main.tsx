@@ -104,7 +104,9 @@ function App() {
   const navigate = (view: Screen) => { if (screen === 'decks' && deckList.current) deckListScroll.current = deckList.current.scrollTop; if (view === 'study' && screen !== 'study') studyReturnScroll.current = window.scrollY; setDeckMenu(null); setScreen(view); };
   const open = (view: Screen, deck?: Deck) => { if (deck) setActive(deck); navigate(view); };
   const visibleDecks = decks.filter(d => d.name.toLocaleLowerCase().includes(search.toLocaleLowerCase()));
-  const reorder = useDeckReorder({ container: deckList, enabled: screen === 'decks' && !deckMenu && !nameModal && !deleteTarget && !importing && !busy, ids: visibleDecks.map(deck => deck.id), save: ids => { void run(() => reorderDecks(ids)); } });
+  const reorder = useDeckReorder({ container: deckList, enabled: screen === 'decks' && !deckMenu && !nameModal && !deleteTarget && !importing && !busy, ids: visibleDecks.map(deck => deck.id), save: ids => reorderDecks(ids), onError: error => setError(error instanceof Error ? error.message : 'Could not save the deck order. Please try again.') });
+  const visibleById = new Map(visibleDecks.map(deck => [deck.id, deck]));
+  const displayedDecks = reorder.order.map(id => visibleById.get(id)!).filter(Boolean);
   const liftedDeck = decks.find(deck => deck.id === reorder.drag?.id);
   return <div className={`app ${screen === 'study' ? 'studying' : screen === 'decks' ? 'browsing-decks' : ''}`}>
     <aside className="sidebar"><a href="#" className="brand" onClick={e => { e.preventDefault(); setScreen('decks'); }}><span className="brand-mark" lang="ja">言</span><span>kotoba<span className="brand-sub">JAPANESE FLASHCARDS</span></span></a>
@@ -136,8 +138,8 @@ function App() {
           </div>
           </div>
         </header>
-        <section ref={deckList} className="collection" aria-label="Deck list" onScroll={event => { deckListScroll.current = event.currentTarget.scrollTop; }}>
-          {!decks.length ? <div className="empty"><p>No decks yet.</p></div> : <div className={`deck-grid ${deckView === 'list' ? 'deck-list' : ''}`}>{visibleDecks.map(deck => <article className={`deck${reorder.drag?.id === deck.id ? ' drag-source' : ''}${reorder.drag?.target === deck.id && reorder.drag.id !== deck.id ? ' deck-drop-target' : ''}`} data-deck-id={deck.id} key={deck.id}>
+        <section ref={deckList} className="collection" aria-label="Deck list" aria-busy={reorder.saving} onScroll={event => { deckListScroll.current = event.currentTarget.scrollTop; }}>
+          {!decks.length ? <div className="empty"><p>No decks yet.</p></div> : <div className={`deck-grid ${deckView === 'list' ? 'deck-list' : ''}`}>{displayedDecks.map(deck => <article className={`deck${reorder.drag?.id === deck.id ? ' drag-source deck-drop-target' : ''}`} data-deck-id={deck.id} key={deck.id}>
             <details className="deck-menu"><summary aria-label={`Options for ${deck.name}`}><Icon name="more"/></summary><div className="menu-content" onClick={event => { if (event.target instanceof Element && event.target.closest('button')) { const menu = event.currentTarget.closest('details'); if (menu) menu.open = false; } }}><button onClick={() => open('editor', deck)}>Edit</button><button onClick={() => setNameModal({ deck, name: deck.name })}>Rename</button><button onClick={() => void run(async () => { await duplicateDeck(deck); setNotice('Deck duplicated.'); })}>Duplicate</button><button onClick={() => setImporting({ deckId: deck.id })}>Import into deck</button><button onClick={() => void run(() => exportDeck(deck))}>Export CSV</button><button className="danger-text" onClick={() => setDeleteTarget(deck)}>Delete deck</button></div></details>
             <h3><button className="deck-name" aria-description="Hold and drag to reorder. On a keyboard, use Alt and the up or down arrow." aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" onKeyDown={event => reorder.keyDown(event, deck.id)} onClick={() => open('study', deck)}>{deck.name}</button></h3><p className="deck-count">{(counts[deck.id] || 0).toLocaleString()} cards</p>
           </article>)}</div>}

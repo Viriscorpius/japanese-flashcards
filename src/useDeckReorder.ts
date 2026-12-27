@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 
 interface Options {
   container: RefObject<HTMLElement | null>;
   enabled: boolean;
   ids: string[];
-  save: (ids: string[]) => void;
+  save: (ids: string[]) => Promise<void>;
+  onError: (error: unknown) => void;
 }
 interface Drag {
   id: string; target: string | null; width: number; height: number;
@@ -26,6 +27,64 @@ export function useDeckReorder(options: Options) {
   const frame = useRef<number | null>(null);
   const suppressClickUntil = useRef(0);
   const idsKey = JSON.stringify(options.ids);
+  const [pendingOrder, setPendingOrder] = useState<string[] | null>(null);
+  const pending = useRef(false);
+  const positions = useRef<Map<string, { x: number; y: number }> | null>(null);
+  const slots = useRef<Array<{ x: number; y: number; width: number; height: number }>>([]);
+  const animations = useRef(new Map<string, Animation>());
+  const previewTarget = useRef<string | null>(null);
+  const rememberPositions = () => {
+    const measured = new Map<string, { x: number; y: number }>();
+    latest.current.container.current?.querySelectorAll<HTMLElement>('.deck[data-deck-id]').forEach(card => {
+      const rect = card.getBoundingClientRect();
+      measured.set(card.dataset.deckId!, { x: rect.x, y: rect.y });
+    });
+    positions.current = measured;
+  };
+  const save = (ids: string[], position: number) => {
+    pending.current = true;
+    setPendingOrder(ids);
+    void latest.current.save(ids).then(() => announce(`Deck moved to position ${position + 1}.`)).catch(error => {
+      rememberPositions();
+      pending.current = false;
+      setPendingOrder(null);
+      latest.current.onError(error);
+    });
+  };
+  useLayoutEffect(() => {
+    // Keep the preview until the saved database order reaches the live query.
+    pending.current = false;
+    setPendingOrder(null);
+  }, [idsKey]);
+  useLayoutEffect(() => {
+    const before = positions.current;
+    positions.current = null;
+    if (before) {
+      animations.current.forEach(animation => animation.cancel());
+      animations.current.clear();
+    }
+    const container = options.container.current;
+    const cards = container?.querySelectorAll<HTMLElement>('.deck[data-deck-id]');
+    const measured = Array.from(cards || []).map(card => {
+      const bounds = card.getBoundingClientRect();
+      const transform = getComputedStyle(card).transform;
+      const matrix = transform === 'none' ? null : new DOMMatrixReadOnly(transform);
+      return { card, rect: { x: bounds.x - (matrix?.m41 || 0), y: bounds.y - (matrix?.m42 || 0), width: bounds.width, height: bounds.height } };
+    });
+    // Hit-test settled layout slots, not moving card identities, to avoid oscillation.
+    slots.current = measured.map(({ rect }) => ({ x: rect.x, y: rect.y + (container?.scrollTop || 0), width: rect.width, height: rect.height }));
+    if (!before || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    measured.forEach(({ card, rect }) => {
+      const id = card.dataset.deckId!, previous = before.get(id);
+      if (!previous || id === drag?.id) return;
+      const x = previous.x - rect.x, y = previous.y - rect.y;
+      if (Math.abs(x) < .5 && Math.abs(y) < .5) return;
+      const animation = card.animate([{ transform: `translate3d(${x}px,${y}px,0)` }, { transform: 'translate3d(0,0,0)' }], { duration: 180, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      animations.current.set(id, animation);
+      animation.onfinish = () => { if (animations.current.get(id) === animation) animations.current.delete(id); };
+    });
+  }, [drag?.id, drag?.target, idsKey, pendingOrder, options.enabled]);
+  useEffect(() => () => { animations.current.forEach(animation => animation.cancel()); }, []);
 
   useEffect(() => {
     if (!options.enabled) return;
@@ -34,7 +93,9 @@ export function useDeckReorder(options: Options) {
       clearTimeout(timer.current);
       if (frame.current !== null) cancelAnimationFrame(frame.current);
       frame.current = null;
+      if (gesture.current?.active) rememberPositions();
       gesture.current = null;
+      previewTarget.current = null;
       document.documentElement.classList.remove('deck-reordering');
       setDrag(null);
     };
@@ -49,10 +110,9 @@ export function useDeckReorder(options: Options) {
       if (g.x < bounds.left || g.x > bounds.right || g.y < bounds.top || g.y > bounds.bottom) return null;
       let closest: string | null = null;
       let distance = Infinity;
-      container.querySelectorAll<HTMLElement>('.deck[data-deck-id]').forEach(card => {
-        const rect = card.getBoundingClientRect();
-        const value = (g.x - rect.x - rect.width / 2) ** 2 + (g.y - rect.y - rect.height / 2) ** 2;
-        if (value < distance) { distance = value; closest = card.dataset.deckId!; }
+      slots.current.forEach((slot, index) => {
+        const value = (g.x - slot.x - slot.width / 2) ** 2 + (g.y - (slot.y - container.scrollTop) - slot.height / 2) ** 2;
+        if (value < distance) { distance = value; closest = latest.current.ids[index] || null; }
       });
       return closest;
     };
@@ -71,11 +131,16 @@ export function useDeckReorder(options: Options) {
         }
       }
       if (preview.current) preview.current.style.transform = `translate3d(${g.x - g.offsetX}px,${g.y - g.offsetY}px,0)`;
-      const target = targetAt(g);
-      setDrag(current => current?.target === target ? current : current && { ...current, target });
+      const next = targetAt(g);
+      if (previewTarget.current !== next) {
+        rememberPositions();
+        previewTarget.current = next;
+        setDrag(current => current && { ...current, target: next });
+      }
       frame.current = requestAnimationFrame(paint);
     };
     const start = (target: EventTarget | null, x: number, y: number, pointer: Gesture['pointer']) => {
+      if (pending.current) return;
       if (!(target instanceof Element) || !latest.current.container.current?.contains(target)) return;
       if (target.closest('details,a,input,select,textarea') || target.closest('button:not(.deck-name)')) return;
       const card = target.closest<HTMLElement>('.deck[data-deck-id]');
@@ -89,6 +154,8 @@ export function useDeckReorder(options: Options) {
         g.active = true;
         latest.current.container.current?.querySelectorAll<HTMLDetailsElement>('details[open]').forEach(menu => { menu.open = false; });
         document.documentElement.classList.add('deck-reordering');
+        rememberPositions();
+        previewTarget.current = g.id;
         setDrag({ id: g.id, target: g.id, width: g.width, height: g.height });
         announce('Deck lifted. Drag to a new position, then release to save.');
         frame.current = requestAnimationFrame(paint);
@@ -110,8 +177,7 @@ export function useDeckReorder(options: Options) {
         const from = ids.indexOf(g.id), to = target ? ids.indexOf(target) : -1;
         if (from >= 0 && to >= 0 && from !== to) {
           ids.splice(from, 1); ids.splice(to, 0, g.id);
-          latest.current.save(ids);
-          announce(`Deck moved to position ${to + 1}.`);
+          save(ids, to);
         } else announce('Deck order unchanged.');
       }
       reset();
@@ -173,13 +239,18 @@ export function useDeckReorder(options: Options) {
   }, [options.enabled, idsKey]);
 
   const keyDown = (event: KeyboardEvent, id: string) => {
-    if (!latest.current.enabled || !event.altKey || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+    if (pending.current || !latest.current.enabled || !event.altKey || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
     event.preventDefault();
     const ids = [...latest.current.ids];
     const from = ids.indexOf(id), to = from + (event.key === 'ArrowUp' ? -1 : 1);
     if (from < 0 || to < 0 || to >= ids.length) return;
     ids.splice(from, 1); ids.splice(to, 0, id);
-    latest.current.save(ids); announce(`Deck moved to position ${to + 1}.`);
+    rememberPositions(); save(ids, to);
   };
-  return { drag, preview, announcement, keyDown };
+  const order = [...(pendingOrder || options.ids)];
+  if (drag?.target) {
+    const from = order.indexOf(drag.id), to = order.indexOf(drag.target);
+    if (from >= 0 && to >= 0) { order.splice(from, 1); order.splice(to, 0, drag.id); }
+  }
+  return { drag, preview, announcement, keyDown, order, saving: pendingOrder !== null };
 }

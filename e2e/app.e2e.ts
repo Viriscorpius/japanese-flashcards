@@ -73,6 +73,10 @@ async function deckTouch(target: Locator, type: string, x: number, y: number, co
 }
 
 async function dragDeck(page: Page, from: string, to: string, native: CDPSession | null = null) {
+  await expect.poll(() => page.locator('.deck').evaluateAll(cards => cards.every(card => card.getAnimations().every(animation => animation.playState !== 'running')))).toBe(true);
+  const initialOrder = await page.locator('.deck-name').allTextContents();
+  const expectedOrder = [...initialOrder];
+  expectedOrder.splice(expectedOrder.indexOf(from), 1); expectedOrder.splice(initialOrder.indexOf(to), 0, from);
   const source = page.getByRole('button', { name: from, exact: true });
   const destination = page.getByRole('button', { name: to, exact: true });
   const start = (await source.boundingBox())!, end = (await destination.boundingBox())!;
@@ -87,6 +91,10 @@ async function dragDeck(page: Page, from: string, to: string, native: CDPSession
     else await deckTouch(source, 'touchmove', nextX, nextY);
   }
   await expect(page.locator('.deck-drop-target')).toHaveCount(1);
+  await expect(page.locator('.deck-name')).toHaveText(expectedOrder);
+  await expect(page.locator('.drag-source > h3')).toHaveCSS('opacity', '0');
+  await expect.poll(() => page.locator('.deck').evaluateAll(cards => cards.every(card => card.getAnimations().every(animation => animation.playState !== 'running')))).toBe(true);
+  await expect(page.locator('.deck-name')).toHaveText(expectedOrder);
   await page.screenshot({ path: `test-results/deck-drag-${test.info().project.name}.png` });
   if (native) await native.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   else {
@@ -95,6 +103,7 @@ async function dragDeck(page: Page, from: string, to: string, native: CDPSession
   }
   await expect(page.locator('.deck-drag-preview')).toHaveCount(0);
   await expect(page.locator('.flashcard')).toHaveCount(0);
+  await expect(page.locator('.collection')).toHaveAttribute('aria-busy', 'false');
 }
 
 const browserErrors = new WeakMap<Page, string[]>();
@@ -336,10 +345,52 @@ test.describe('deck reordering', () => {
     await expect(titles).toHaveText(finalOrder);
     await page.getByRole('button', { name: 'Fourth', exact: true }).press('Alt+ArrowDown');
     await expect(titles).toHaveText(['Second (copy)', 'Fourth', ...finalOrder.slice(2)]);
+    await expect(page.locator('.collection')).toHaveAttribute('aria-busy', 'false');
     await page.getByRole('button', { name: 'Fourth', exact: true }).press('Alt+ArrowUp');
     await expect(titles).toHaveText(finalOrder);
+    await expect(page.locator('.collection')).toHaveAttribute('aria-busy', 'false');
     await page.reload();
     await expect(titles).toHaveText(finalOrder);
+  });
+
+  test('the live gap shifts neighbors before release, rolls back on cancel, and supports reduced motion', async ({ page }) => {
+    await importVocabulary(page);
+    await page.getByLabel('Options for Everyday Japanese', { exact: true }).click();
+    await page.getByRole('button', { name: 'Duplicate', exact: true }).click();
+    await expect(page.locator('.deck')).toHaveCount(2);
+    const original = ['Everyday Japanese', 'Everyday Japanese (copy)'];
+    const reordered = [...original].reverse();
+    const source = page.getByRole('button', { name: original[0], exact: true });
+    const destination = page.getByRole('button', { name: original[1], exact: true });
+    const first = (await page.locator('.deck').first().boundingBox())!;
+    let start = (await source.boundingBox())!, end = (await destination.boundingBox())!;
+    await deckTouch(source, 'touchstart', start.x + start.width / 2, start.y + start.height / 2);
+    await expect(page.locator('.deck-drag-preview')).toBeVisible();
+    await deckTouch(source, 'touchmove', end.x + end.width * .8, end.y + end.height / 2);
+    await expect(page.locator('.deck-name')).toHaveText(reordered);
+    await expect.poll(async () => Math.abs((await page.locator('.deck').first().boundingBox())!.x - first.x)).toBeLessThan(1);
+    await expect(page.locator('.drag-source > h3')).toHaveCSS('opacity', '0');
+    await expect(page.locator('.drag-source')).toHaveCSS('outline-style', 'dashed');
+    await page.screenshot({ path: `test-results/deck-gap-${test.info().project.name}.png` });
+    await deckTouch(source, 'touchcancel', end.x, end.y);
+    await expect(page.locator('.deck-name')).toHaveText(original);
+    await page.reload();
+    await expect(page.locator('.deck-name')).toHaveText(original);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.getByRole('button', { name: 'Deck view', exact: true }).click();
+    await page.getByRole('button', { name: 'List view', exact: true }).click();
+    await expect(page.locator('.deck-grid')).toHaveClass(/deck-list/);
+    start = (await source.boundingBox())!; end = (await destination.boundingBox())!;
+    await deckTouch(source, 'touchstart', start.x + start.width / 2, start.y + start.height / 2);
+    await expect(page.locator('.deck-drag-preview')).toBeVisible();
+    await deckTouch(source, 'touchmove', end.x + end.width / 2, end.y + end.height / 2);
+    await expect(page.locator('.deck-name')).toHaveText(reordered);
+    expect(await page.locator('.deck').evaluateAll(cards => cards.some(card => card.getAnimations().some(animation => animation.playState === 'running')))).toBe(false);
+    await deckTouch(source, 'touchend', end.x + end.width / 2, end.y + end.height / 2);
+    await source.evaluate(element => element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })));
+    await expect(page.locator('.collection')).toHaveAttribute('aria-busy', 'false');
+    await page.reload();
+    await expect(page.locator('.deck-name')).toHaveText(reordered);
   });
 
   test('scrolling, cancellation, multi-touch and menus do not accidentally reorder; dragging can auto-scroll', async ({ page, context, browserName }) => {
@@ -392,7 +443,16 @@ test.describe('deck reordering', () => {
       await native.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       await expect.poll(() => page.locator('.collection').evaluate(el => el.scrollTop)).toBeGreaterThan(0);
       await expect(page.locator('.deck-drag-preview')).toHaveCount(0);
-      // Stop any scroll momentum before the following hold gesture.
+      // Let the native fling settle before starting a synthetic hold gesture.
+      await page.locator('.collection').evaluate(el => new Promise<void>(resolve => {
+        let previous = el.scrollTop, stable = 0;
+        const check = () => {
+          stable = el.scrollTop === previous ? stable + 1 : 0;
+          previous = el.scrollTop;
+          if (stable >= 3) resolve(); else requestAnimationFrame(check);
+        };
+        requestAnimationFrame(check);
+      }));
       await page.locator('.collection').evaluate(el => { el.scrollTop = 0; });
       await expect.poll(() => page.locator('.collection').evaluate(el => el.scrollTop)).toBe(0);
     }
