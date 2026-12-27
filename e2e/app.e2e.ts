@@ -307,6 +307,15 @@ test.describe('touch navigation', () => {
     await cardTouch(page, 'touchmove', 170);
     await expect(track).toHaveAttribute('data-swipe-phase', 'dragging');
     await expect.poll(offset).toBe(-70);
+    await card.evaluate(element => {
+      for (const x of [165, 160, 150, 140]) {
+        const touch = { identifier: 1, clientX: x, clientY: 200, target: element };
+        const event = new Event('touchmove', { bubbles: true, cancelable: true });
+        Object.defineProperties(event, { touches: { value: [touch] }, changedTouches: { value: [touch] } });
+        element.dispatchEvent(event);
+      }
+    });
+    await expect.poll(offset).toBe(-100);
     await expect(page.locator('.study-position')).toHaveText('1 / 3');
     await expect(card).toContainText('Statistics');
     await expect(page.locator('.flashcard-preview.next')).toHaveText('傾向');

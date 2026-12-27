@@ -102,3 +102,10 @@
 - Transition completion and an interruption fallback keep the card aligned and advance only once. Opening options, resizing, leaving study, or changing the item/preferences cancels stale gesture/animation work. Reduced-motion preferences skip automatic slide transitions.
 - Validation: all 11 Vitest tests and all 24 Edge/WebKit browser cases passed, including finger-position tracking, short-drag snap-back, incoming questions, menu interruption, reduced motion, native Chromium touch input, shuffle/backtracking, and the fixed viewport. TypeScript, production build, and whitespace checks passed. Physical iPhone testing is not claimed.
 - User approved publication. Commit `a002ccb` deployed successfully in GitHub Actions run `52107325909`. Build and deploy jobs passed; verified the deployed commit, public HTTP 200 response, finger-following card-track JavaScript, adjacent question previews, and minified 220 ms slide transition in the live stylesheet.
+
+## Smoother swipe tracking and settling
+- Moved finger-position painting to requestAnimationFrame updates on the card track. React now updates only swipe phase changes rather than redrawing the study view for every touch sample. Bursts of touch events paint their latest position in the next frame.
+- Flush the last drag position once on release before starting the transition, and cancel queued frames on reset, interruption, and cleanup to prevent stale position writes.
+- Softened settling to a 280 ms easing curve and added back-face compositing hints. Reduced-motion handling and the fixed page remain intact.
+- Validation: TypeScript and production build passed; all 14 affected Edge/WebKit gesture, study, viewport, long-text, and reduced-motion checks passed. Extended finger-tracking coverage with a burst of touch samples. No physical iPhone frame-rate measurement or hardware testing is claimed.
+- Public deployment awaits approval under the original project brief.

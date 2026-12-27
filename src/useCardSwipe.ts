@@ -10,26 +10,56 @@ interface Options {
   resetKey: string;
 }
 interface Gesture { id: number; x: number; y: number; vertical: boolean }
-const DURATION = 220;
+const DURATION = 280;
 export const CARD_GAP = 16;
 
 export function useCardSwipe(options: Options) {
   const callbacks = useRef(options); callbacks.current = options;
   const containerRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const frame = useRef<number | null>(null);
   const gesture = useRef<Gesture | null>(null);
   const suppressTap = useRef(false);
   const pending = useRef<Navigation>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const current = useRef<{ x: number; phase: Phase }>({ x: 0, phase: 'idle' });
   const [motion, setMotion] = useState(current.current);
+  const cancelFrame = useCallback(() => {
+    if (frame.current !== null) cancelAnimationFrame(frame.current);
+    frame.current = null;
+  }, []);
   const move = useCallback((x: number, phase: Phase) => {
     if (current.current.x === x && current.current.phase === phase) return;
-    current.current = { x, phase }; setMotion(current.current);
-  }, []);
+    const previousPhase = current.current.phase;
+    current.current = { x, phase };
+    if (phase === 'dragging') {
+      if (frame.current === null) frame.current = requestAnimationFrame(() => {
+        frame.current = null;
+        if (trackRef.current && current.current.phase === 'dragging') trackRef.current.style.transform = `translate3d(${current.current.x}px, 0, 0)`;
+      });
+      // React only handles phase changes, not every touch sample.
+      if (previousPhase !== phase) setMotion(current.current);
+    } else {
+      cancelFrame(); setMotion(current.current);
+    }
+  }, [cancelFrame]);
+  useLayoutEffect(() => {
+    // Synchronize reset/settle positions with the new card before painting it.
+    if (trackRef.current) trackRef.current.style.transform = `translate3d(${current.current.x}px, 0, 0)`;
+  });
+  const flushDrag = () => {
+    cancelFrame();
+    const track = trackRef.current;
+    if (!track || current.current.phase !== 'dragging') return;
+    track.style.transform = `translate3d(${current.current.x}px, 0, 0)`;
+    // Commit the latest finger position once, at release, before transitioning.
+    track.getBoundingClientRect();
+  };
   const reset = useCallback(() => {
+    cancelFrame();
     clearTimeout(timer.current); pending.current = null; gesture.current = null;
     move(0, 'idle');
-  }, [move]);
+  }, [move, cancelFrame]);
   const finish = useCallback(() => {
     if (current.current.phase !== 'settling') return;
     const navigation = pending.current;
@@ -40,6 +70,7 @@ export function useCardSwipe(options: Options) {
   const settle = (x: number, navigation: Navigation) => {
     gesture.current = null;
     clearTimeout(timer.current);
+    flushDrag();
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       pending.current = null; move(0, 'idle');
       if (navigation) callbacks.current[navigation]();
@@ -53,8 +84,8 @@ export function useCardSwipe(options: Options) {
   };
   useLayoutEffect(() => {
     reset();
-    return () => { clearTimeout(timer.current); gesture.current = null; pending.current = null; };
-  }, [options.resetKey, reset]);
+    return () => { clearTimeout(timer.current); cancelFrame(); gesture.current = null; pending.current = null; };
+  }, [options.resetKey, reset, cancelFrame]);
   useLayoutEffect(() => {
     window.addEventListener('resize', reset);
     return () => window.removeEventListener('resize', reset);
@@ -103,5 +134,5 @@ export function useCardSwipe(options: Options) {
   const onTransitionEnd = (event: TransitionEvent<HTMLDivElement>) => {
     if (event.target === event.currentTarget && event.propertyName === 'transform') finish();
   };
-  return { containerRef, motion, onTransitionEnd, handlers: { onTouchStart, onTouchMove, onTouchEnd, onTouchCancel, onClick } };
+  return { containerRef, trackRef, motion, onTransitionEnd, handlers: { onTouchStart, onTouchMove, onTouchEnd, onTouchCancel, onClick } };
 }
