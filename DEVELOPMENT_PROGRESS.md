@@ -117,3 +117,11 @@
 - The menu supports Escape and outside-tap dismissal with focus returned to its trigger. Updated creation/import browser flows and added menu and fixed-header coverage.
 - Validation: TypeScript and production build passed. All 24 existing Edge/WebKit browser cases passed; the two new menu cases passed after correcting their test selector for the import dialog heading. Inspected desktop/mobile Decks and mobile menu screenshots. Physical iPhone testing is not claimed.
 - User approved publication. Commit `3438950` deployed successfully in GitHub Actions run `52109644911`. Build and deploy jobs passed; verified the deployed commit, public HTTP 200 response, Deck actions menu with New deck and Import vocabulary, fixed Decks header, scrollable collection, and viewport-lock CSS in the live assets.
+
+
+## Open study from deck names
+- Deck names now act as accessible buttons that open the selected deck for study. Removed the deck tile's Study deck/Edit button row and its divider, reducing tile height.
+- Moved Edit to the first item in each deck's three-dot options menu, alongside Rename, Duplicate, Import into deck, Export CSV, and Delete deck.
+- Updated browser flows to study via deck names and edit via options. Added checks for hidden Edit, removal of the Study deck control from Decks, and keyboard activation of the deck name. Updated README instructions.
+- Validation: TypeScript and production build passed; all 26 Edge/WebKit browser cases passed, including study, editing, menus, scrolling, and offline use. Inspected desktop and mobile Decks screenshots. Physical iPhone testing is not claimed.
+- Public deployment awaits user approval, as required by the original project brief.

@@ -7,6 +7,13 @@ async function deckAction(page: Page, name: string) {
   await page.getByRole('group', { name: 'Deck actions' }).getByRole('button', { name, exact: true }).click();
 }
 
+async function editDeck(page: Page, name?: string) {
+  const deck = name ? page.getByRole('article').filter({ has: page.getByRole('heading', { name, exact: true }) }) : page.locator('.deck').first();
+  const menu = deck.locator('details');
+  if (await menu.getAttribute('open') === null) await menu.locator('summary').click();
+  await menu.getByRole('button', { name: 'Edit', exact: true }).click();
+}
+
 async function toggleStudyOption(page: Page, name: string) {
   const trigger = page.getByRole('button', { name: 'Study options', exact: true });
   if (await trigger.getAttribute('aria-expanded') !== 'true') await trigger.click();
@@ -101,7 +108,13 @@ test('Deck actions keeps creation and import in a dismissible menu', async ({ pa
 
 test('deck lifecycle, spreadsheet editing, mapping, duplicate import, and persistence', async ({ page }) => {
   await importVocabulary(page);
-  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Study deck', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeHidden();
+  await page.locator('.deck-name').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.flashcard')).toContainText('統計');
+  await page.getByRole('button', { name: 'Back to decks', exact: true }).click();
+  await editDeck(page);
   await page.getByLabel('english row 1', { exact: true }).fill('Statistical data');
   await page.getByRole('heading', { name: 'Everyday Japanese' }).click();
   await expect(page.locator('.compact-head').getByRole('status')).toContainText('All changes saved');
@@ -109,7 +122,7 @@ test('deck lifecycle, spreadsheet editing, mapping, duplicate import, and persis
   await page.getByLabel('english row 1', { exact: true }).fill('Statistical data');
   await expect(page.locator('.compact-head').getByRole('status')).toContainText('All changes saved');
   await page.reload();
-  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await editDeck(page);
   await expect(page.getByLabel('english row 1', { exact: true })).toHaveValue('Statistical data');
   // Browser ClipboardEvent carries a real DataTransfer for the spreadsheet paste path.
   await page.getByLabel('japanese row 3', { exact: true }).evaluate(el => {
@@ -165,7 +178,7 @@ test('file import with manual mapping, CSV export, rename, search, and bulk dele
   await page.getByLabel('Search decks').fill('no match');
   await expect(page.getByText('No decks match your search.')).toBeVisible();
   await page.getByLabel('Search decks').fill('Renamed');
-  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await editDeck(page);
   await page.getByLabel('Search vocabulary').fill('Statistics');
   await expect(page.getByLabel('japanese row 2', { exact: true })).toBeVisible();
   await expect(page.getByLabel('japanese row 1', { exact: true })).toHaveCount(0);
@@ -178,7 +191,7 @@ test('file import with manual mapping, CSV export, rename, search, and bulk dele
 
 test('study direction, Romaji, stable random sequence, shortcuts, completion, and restart', async ({ page }) => {
   await importVocabulary(page);
-  await page.getByRole('button', { name: 'Study deck', exact: true }).click();
+  await page.locator('.deck-name').click();
   const card = page.locator('.flashcard');
   await expect(card).toContainText('統計'); await expect(card).not.toContainText('Toukei');
   await toggleStudyOption(page, 'Romaji OFF');
@@ -223,7 +236,7 @@ test('study direction, Romaji, stable random sequence, shortcuts, completion, an
 test('study options stay in the menu and dismiss without flipping the card', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await importVocabulary(page);
-  await page.getByRole('button', { name: 'Study deck', exact: true }).click();
+  await page.locator('.deck-name').click();
   const card = page.locator('.flashcard');
   const trigger = page.getByRole('button', { name: 'Study options', exact: true });
   const panel = page.getByRole('group', { name: 'Study preferences' });
@@ -243,7 +256,7 @@ test('study options stay in the menu and dismiss without flipping the card', asy
   await page.locator('.study-menu-backdrop').click();
   await expect(panel).toHaveCount(0); await expect(card).toHaveAccessibleName(/Flashcard, question, English/);
   await expect(card).not.toContainText('Toukei');
-  await page.reload(); await page.getByRole('button', { name: 'Study deck', exact: true }).click();
+  await page.reload(); await page.locator('.deck-name').click();
   await expect(card).toHaveAccessibleName(/Flashcard, question, English/);
   await trigger.click(); await expect(panel.getByRole('button', { name: 'Romaji ON', exact: true })).toBeVisible();
 });
@@ -262,7 +275,7 @@ test.describe('touch navigation', () => {
     await originalOptions.click();
     const deckHeader = page.locator('.decks-header');
     const headerTop = (await deckHeader.boundingBox())!.y;
-    const study = page.locator('.deck').last().getByRole('button', { name: 'Study deck', exact: true });
+    const study = page.locator('.deck').last().locator('.deck-name');
     await study.scrollIntoViewIfNeeded();
     const savedScroll = await page.locator('.collection').evaluate(el => el.scrollTop);
     expect((await deckHeader.boundingBox())!.y).toBe(headerTop);
@@ -304,7 +317,7 @@ test.describe('touch navigation', () => {
 
   test('left swipes advance and right swipes retrace ordered and random decks', async ({ page, context, browserName }) => {
     await importVocabulary(page);
-    await page.getByRole('button', { name: 'Study deck', exact: true }).click();
+    await page.locator('.deck-name').click();
     const card = page.locator('.flashcard');
     const counter = page.locator('.study-position');
     const native = browserName === 'chromium' ? await context.newCDPSession(page) : null;
@@ -339,7 +352,7 @@ test.describe('touch navigation', () => {
 
   test('card follows the finger, snaps back, and slides to the next question', async ({ page }) => {
     await importVocabulary(page);
-    await page.getByRole('button', { name: 'Study deck', exact: true }).click();
+    await page.locator('.deck-name').click();
     const card = page.locator('.flashcard'); const track = page.locator('.card-track');
     const offset = () => track.evaluate(el => new DOMMatrixReadOnly(getComputedStyle(el).transform).m41);
     await card.tap(); await expect(card).toHaveAccessibleName(/Flashcard, answer,/);
@@ -386,7 +399,7 @@ test.describe('touch navigation', () => {
   test('reduced-motion preference settles swipes without an automatic slide', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await importVocabulary(page);
-    await page.getByRole('button', { name: 'Study deck', exact: true }).click();
+    await page.locator('.deck-name').click();
     await cardTouch(page, 'touchstart', 240); await cardTouch(page, 'touchmove', 100);
     await expect(page.locator('.card-track')).toHaveAttribute('data-swipe-phase', 'dragging');
     await cardTouch(page, 'touchend', 100);
@@ -399,13 +412,13 @@ test.describe('touch navigation', () => {
 
   test('long sentences remain scrollable in the larger portrait and landscape card', async ({ page }) => {
     await importVocabulary(page);
-    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await editDeck(page);
     await page.getByLabel('japanese row 1', { exact: true }).fill('これは長い文章です。'.repeat(40));
     await page.getByLabel('english row 1', { exact: true }).fill('This is a long sentence that must remain readable. '.repeat(30));
     await page.getByRole('heading', { name: 'Everyday Japanese', exact: true }).click();
     await expect(page.locator('.compact-head').getByRole('status')).toHaveText('All changes saved');
     await page.getByRole('button', { name: 'Back to decks' }).click();
-    await page.getByRole('button', { name: 'Study deck', exact: true }).click();
+    await page.locator('.deck-name').click();
     const card = page.locator('.flashcard');
     const checkScrollable = async () => {
       await expect.poll(() => card.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
@@ -425,7 +438,7 @@ test.describe('touch navigation', () => {
 
   test('taps flip while short, vertical, diagonal, cancelled and multitouch gestures do not navigate', async ({ page }) => {
     await importVocabulary(page);
-    await page.getByRole('button', { name: 'Study deck', exact: true }).click();
+    await page.locator('.deck-name').click();
     const card = page.locator('.flashcard');
     await expect(card).toHaveCSS('touch-action', 'pan-y pinch-zoom');
     for (const points of [
@@ -479,7 +492,7 @@ test('mobile layouts and offline cached app survive reload and editing', async (
   await context.setOffline(true);
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Everyday Japanese', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Study deck', exact: true }).click();
+  await page.locator('.deck-name').click();
   await expect(page.locator('.flashcard')).toContainText('統計');
   const options = page.getByRole('button', { name: 'Study options', exact: true });
   const checkFocusedStudy = async () => {
@@ -513,7 +526,7 @@ test('mobile layouts and offline cached app survive reload and editing', async (
   await page.getByRole('dialog').getByRole('button', { name: 'Create deck' }).click();
   await expect(page.getByRole('heading', { name: 'Offline deck', exact: true })).toBeVisible();
   await page.screenshot({ path: 'test-results/mobile-decks.png', fullPage: true });
-  await page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Everyday Japanese', exact: true }) }).getByRole('button', { name: 'Edit', exact: true }).click();
+  await editDeck(page, 'Everyday Japanese');
   expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
   await page.getByLabel('english row 1', { exact: true }).fill('Offline edit');
   await page.getByRole('heading', { name: 'Everyday Japanese', exact: true }).click();
