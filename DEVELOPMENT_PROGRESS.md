@@ -66,4 +66,4 @@
 - Kept taps for flipping and guarded against a touch-generated compatibility click flipping the newly displayed card. Navigation requires a deliberate horizontal gesture; vertical, short, diagonal, cancelled, and multi-finger gestures do not navigate.
 - Preserved vertical scrolling of long cards and pinch zoom, and added a small swipe hint for touch screens.
 - Validation: all 11 Vitest tests, all 14 Edge/WebKit browser cases, TypeScript, production build, and Git whitespace checks pass. Gesture checks include native Chromium touch injection and synthesized touch/compatibility-click sequences; actual iPhone hardware testing is not claimed.
-- Public deployment awaits approval under the original project brief.
+- User approved publication. Commit `939f3dc` deployed successfully in GitHub Actions run `52048188559`. Build and deploy jobs passed; verified the public page responds with HTTP 200 and serves the swipe-navigation JavaScript, touch-scrolling CSS, and swipe hint.
