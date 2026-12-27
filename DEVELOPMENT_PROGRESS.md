@@ -148,4 +148,4 @@
 - Kept clicks inside a deck menu available for its actions. Escape also dismisses an open deck menu and returns focus to its trigger; handlers are removed when leaving Decks.
 - Added touch regression coverage in Grid and List views for blank space, Search focus, switching menus, Escape, Rename, and opening another deck.
 - Validation: TypeScript and production build passed. All 12 existing affected Edge/WebKit browser checks passed; the two new touch-dismissal cases passed after adjusting the test to switch menus using visible triggers in List view. Verified outside taps, preserved Search focus/navigation, actions inside the menu, Escape focus return, List/Grid views, bounds, and offline use. Physical iPhone testing is not claimed.
-- Public deployment awaits user approval, as required by the original project brief.
+- User approved publication. Commit `2f9e12f` deployed successfully in GitHub Actions run `52181241754`. Build and deploy jobs passed; verified the deployed commit, public HTTP 200 response, outside-menu containment check, pointer dismissal listener, and listener cleanup in the live JavaScript bundle.
