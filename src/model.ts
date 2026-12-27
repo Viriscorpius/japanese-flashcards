@@ -2,7 +2,7 @@ import Dexie, { type Table } from 'dexie';
 import Papa from 'papaparse';
 
 export interface Deck { id: string; name: string; createdAt: number; updatedAt: number; sortOrder?: number }
-export interface Vocabulary { japanese: string; english: string; romaji: string }
+export interface Vocabulary { japanese: string; english: string; romaji: string; notes?: string }
 export interface Card extends Vocabulary { id: string; deckId: string; sortOrder: number; createdAt: number; updatedAt: number }
 export interface Settings {
   id: 'preferences'; studyDirection: 'JE' | 'EJ'; showRomaji: boolean;
@@ -21,6 +21,7 @@ export class FlashcardDB extends Dexie {
       const decks = await transaction.table<Deck, string>('decks').orderBy('createdAt').toArray();
       await transaction.table<Deck, string>('decks').bulkPut(decks.map((deck, sortOrder) => ({ ...deck, sortOrder })));
     });
+    this.version(4).stores({ cards: 'id,deckId,[deckId+sortOrder]' }).upgrade(transaction => transaction.table<Card, string>('cards').toCollection().modify(card => { card.notes = card.notes ?? ''; }));
   }
 }
 export const db = new FlashcardDB();
@@ -56,7 +57,7 @@ export async function duplicateDeck(deck: Deck) {
     return copy;
   });
 }
-export const fingerprint = (v: Vocabulary) => JSON.stringify([v.japanese.trim(), v.english.trim(), v.romaji.trim()]);
+export const fingerprint = (v: Vocabulary) => JSON.stringify([v.japanese.trim(), v.english.trim(), v.romaji.trim(), (v.notes ?? '').trim()]);
 export async function appendCards(deckId: string, rows: Vocabulary[], skipDuplicates: boolean) {
   return db.transaction('rw', db.decks, db.cards, async () => {
     if (!await db.decks.get(deckId)) throw new Error('This deck no longer exists.');
@@ -68,7 +69,7 @@ export async function appendCards(deckId: string, rows: Vocabulary[], skipDuplic
       if (!row.japanese.trim() || !row.english.trim()) continue;
       const key = fingerprint(row);
       if (skipDuplicates && seen.has(key)) continue;
-      seen.add(key); cards.push({ ...row, id: uid(), deckId, sortOrder: order++, createdAt: now, updatedAt: now });
+      seen.add(key); cards.push({ ...row, notes: row.notes ?? '', id: uid(), deckId, sortOrder: order++, createdAt: now, updatedAt: now });
     }
     await db.cards.bulkAdd(cards); await db.decks.update(deckId, { updatedAt: now }); return cards.length;
   });
@@ -76,7 +77,7 @@ export async function appendCards(deckId: string, rows: Vocabulary[], skipDuplic
 export async function saveCard(card: Card) {
   await db.transaction('rw', db.decks, db.cards, async () => {
     if (!await db.decks.get(card.deckId)) throw new Error('This deck no longer exists.');
-    await db.cards.put({ ...card, updatedAt: Date.now() });
+    await db.cards.put({ ...card, notes: card.notes ?? '', updatedAt: Date.now() });
     await db.decks.update(card.deckId, { updatedAt: Date.now() });
   });
 }
@@ -88,16 +89,16 @@ export function parseTable(text: string): string[][] {
 }
 export function detectColumns(rows: string[][]) {
   const first = rows[0]?.map(x => x.trim().toLowerCase()) || [];
-  const aliases = [['japanese', '日本語'], ['english', '英語'], ['romaji', 'rōmaji', 'ローマ字']];
+  const aliases = [['japanese', '日本語'], ['english', '英語'], ['romaji', 'rōmaji', 'ローマ字'], ['notes', 'note', 'メモ', 'ノート', '備考']];
   const mapped = aliases.map(a => first.findIndex(x => a.includes(x)));
   const header = mapped[0] >= 0 && mapped[1] >= 0;
-  return { header, mapping: header ? mapped : [0, 1, 2] };
+  return { header, mapping: header ? mapped : [0, 1, 2, (rows[0]?.length || 0) > 3 ? 3 : -1] };
 }
 export function mapRows(rows: string[][], mapping: number[], header: boolean) {
   const valid: Vocabulary[] = []; let invalid = 0;
   rows.slice(header ? 1 : 0).forEach(row => {
-    const [japanese, english, romaji] = mapping.map(i => (row[i] || '').trim());
-    if (!japanese || !english) invalid++; else valid.push({ japanese, english, romaji });
+    const [japanese, english, romaji, notes] = [0, 1, 2, 3].map(column => (row[mapping[column] ?? -1] || '').trim());
+    if (!japanese || !english) invalid++; else valid.push({ japanese, english, romaji, notes });
   }); return { valid, invalid };
 }
 export function shuffle<T>(items: T[], random = Math.random): T[] {
@@ -107,7 +108,7 @@ export function shuffle<T>(items: T[], random = Math.random): T[] {
 }
 export function cardFace(card: Vocabulary, direction: Settings['studyDirection'], flipped: boolean, showRomaji: boolean) {
   const japanese = (direction === 'JE') !== flipped;
-  return { japanese, text: japanese ? card.japanese : card.english, romaji: flipped && showRomaji ? card.romaji : '' };
+  return { japanese, text: japanese ? card.japanese : card.english, romaji: flipped && showRomaji ? card.romaji : '', notes: flipped ? card.notes || '' : '' };
 }
 export interface Backup { version: 1; decks: Deck[]; cards: Card[]; settings: Settings[] }
 export function validateBackup(value: unknown): Backup {
@@ -125,6 +126,7 @@ export function validateBackup(value: unknown): Backup {
   }
   for (const c of b.cards) {
     if (!c || !str(c.id) || !c.id || cardIds.has(c.id) || !ids.has(c.deckId) || !str(c.japanese) || !str(c.english) || !str(c.romaji) || !Number.isInteger(c.sortOrder) || c.sortOrder < 0 || !time(c.createdAt) || !time(c.updatedAt)) return fail();
+    if (c.notes !== undefined && !str(c.notes)) return fail();
     cardIds.add(c.id);
   }
   if (b.settings.length !== 1) return fail();
@@ -135,14 +137,14 @@ export function validateBackup(value: unknown): Backup {
   return b;
 }
 export async function exportBackup(): Promise<Backup> {
-  return db.transaction('r', db.decks, db.cards, db.settings, async () => ({ version: 1, decks: await db.decks.toArray(), cards: await db.cards.toArray(), settings: [await db.settings.get('preferences') || defaults] }));
+  return db.transaction('r', db.decks, db.cards, db.settings, async () => ({ version: 1, decks: await db.decks.toArray(), cards: (await db.cards.toArray()).map(card => ({ ...card, notes: card.notes ?? '' })), settings: [await db.settings.get('preferences') || defaults] }));
 }
 export async function restoreBackup(value: unknown) {
   const b = validateBackup(value);
   await db.transaction('rw', db.decks, db.cards, db.settings, async () => {
     await db.decks.clear(); await db.cards.clear(); await db.settings.clear();
     const ordered = [...b.decks].sort((a, c) => (a.sortOrder ?? a.createdAt) - (c.sortOrder ?? c.createdAt) || a.createdAt - c.createdAt || a.id.localeCompare(c.id));
-    await db.decks.bulkAdd(ordered.map((deck, sortOrder) => ({ ...deck, sortOrder }))); await db.cards.bulkAdd(b.cards); await db.settings.bulkAdd(b.settings);
+    await db.decks.bulkAdd(ordered.map((deck, sortOrder) => ({ ...deck, sortOrder }))); await db.cards.bulkAdd(b.cards.map(card => ({ ...card, notes: card.notes ?? '' }))); await db.settings.bulkAdd(b.settings);
   });
 }
 export function download(name: string, content: string, type: string) {
@@ -152,6 +154,6 @@ export function download(name: string, content: string, type: string) {
 }
 export async function exportDeck(deck: Deck) {
   const cards = (await db.cards.where('deckId').equals(deck.id).sortBy('sortOrder'));
-  const csv = Papa.unparse({ fields: ['Japanese', 'English', 'Romaji'], data: cards.map(c => [c.japanese, c.english, c.romaji]) });
+  const csv = Papa.unparse({ fields: ['Japanese', 'English', 'Romaji', 'Notes'], data: cards.map(c => [c.japanese, c.english, c.romaji, c.notes ?? '']) });
   download(`${deck.name.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_')}.csv`, '\uFEFF' + csv, 'text/csv;charset=utf-8');
 }

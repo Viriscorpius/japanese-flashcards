@@ -12,15 +12,28 @@ describe('spreadsheet import', () => {
     const { header, mapping } = detectColumns(rows);
     expect(header).toBe(true);
     expect(mapRows(rows, mapping, header).valid).toEqual([
-      { japanese: '取り組む。', english: 'To tackle, address\nwith care', romaji: 'Torikumu' },
-      { japanese: '統計', english: 'Statistics', romaji: '' },
+      { japanese: '取り組む。', english: 'To tackle, address\nwith care', romaji: 'Torikumu', notes: '' },
+      { japanese: '統計', english: 'Statistics', romaji: '', notes: '' },
     ]);
   });
   it('supports headerless TSV and manual mapping of extra/reordered columns', () => {
     const rows = parseTable('1\tStatistics\t統計\tToukei\n2\tTrend\t傾向\tKeikou');
     expect(detectColumns(rows).header).toBe(false);
-    expect(mapRows(rows, [2, 1, 3], false).valid[0]).toEqual({ japanese: '統計', english: 'Statistics', romaji: 'Toukei' });
+    expect(mapRows(rows, [2, 1, 3], false).valid[0]).toEqual({ japanese: '統計', english: 'Statistics', romaji: 'Toukei', notes: '' });
     expect(mapRows(rows, [2, 1, -1], false).valid[1].romaji).toBe('');
+  });
+  it('maps optional notes, preserves quoted multiline text, and distinguishes notes when skipping duplicates', async () => {
+    const rows = parseTable('Notes,English,Japanese,Romaji\n"Usage, example.\nSecond line.",Statistics,統計,Toukei');
+    const detected = detectColumns(rows);
+    expect(detected.mapping).toEqual([2, 1, 3, 0]);
+    const result = mapRows(rows, detected.mapping, detected.header);
+    expect(result.valid[0].notes).toBe('Usage, example.\nSecond line.');
+    expect(mapRows(parseTable('統計\tStatistics\tToukei\tA reminder'), [0, 1, 2, 3], false).valid[0].notes).toBe('A reminder');
+    const deck = await createDeck('Notes');
+    expect(await appendCards(deck.id, [result.valid[0], result.valid[0], { ...result.valid[0], notes: 'Different note' }], true)).toBe(2);
+    const backup = await exportBackup();
+    await restoreBackup({ ...backup, cards: backup.cards.map(({ notes, ...card }) => card) });
+    expect((await db.cards.toArray()).every(card => card.notes === '')).toBe(true);
   });
   it('reports missing required fields and rejects broken quoted CSV', () => {
     expect(mapRows(parseTable('統計,Statistics\n,Missing Japanese\n日本語,'), [0, 1, -1], false).invalid).toBe(2);
@@ -41,13 +54,14 @@ describe('spreadsheet import', () => {
 });
 
 describe('study semantics', () => {
-  const card = { japanese: '統計', english: 'Statistics', romaji: 'Toukei' };
+  const card = { japanese: '統計', english: 'Statistics', romaji: 'Toukei', notes: 'An example or reminder.' };
   it('renders both directions and shows supplied Romaji on either answer side, never questions', () => {
     for (const direction of ['JE', 'EJ'] as const) for (const flipped of [false, true]) for (const romaji of [false, true]) {
       const face = cardFace(card, direction, flipped, romaji);
       const japanese = (direction === 'JE') !== flipped;
       expect(face.text).toBe(japanese ? '統計' : 'Statistics');
       expect(face.romaji).toBe(flipped && romaji ? 'Toukei' : '');
+      expect(face.notes).toBe(flipped ? card.notes : '');
     }
   });
   it('shuffles a complete permutation, keeps input order intact, and handles empty/single decks', () => {
@@ -71,6 +85,7 @@ describe('database and backups', () => {
     const upgraded = new FlashcardDB('kotoba-migration-test');
     expect((await upgraded.decks.orderBy('createdAt').toArray())[0].name).toBe('Existing words');
     expect((await upgraded.cards.get('old-card'))?.japanese).toBe('言葉');
+    expect((await upgraded.cards.get('old-card'))?.notes).toBe('');
     expect((await upgraded.decks.orderBy('sortOrder').toArray()).map(deck => [deck.id, deck.sortOrder])).toEqual([['old-deck', 0], ['other-deck', 1]]);
     await upgraded.delete();
   });
@@ -121,7 +136,7 @@ describe('database and backups', () => {
   });
   it('round-trips decks, cards, drafts, and preferences', async () => {
     const deck = await createDeck('日本語');
-    await appendCards(deck.id, [{ japanese: '傾向', english: 'Trend', romaji: 'Keikou' }], false);
+    await appendCards(deck.id, [{ japanese: '傾向', english: 'Trend', romaji: 'Keikou', notes: 'A tendency, pattern.\nAnother line.' }], false);
     await db.cards.add({ id: 'draft', deckId: deck.id, japanese: '', english: 'A saved draft', romaji: '', sortOrder: 1, createdAt: 1, updatedAt: 1 });
     await db.settings.put({ ...defaults, showRomaji: true, theme: 'dark', deckView: 'list' });
     const backup = await exportBackup();
@@ -134,7 +149,7 @@ describe('database and backups', () => {
     await appendCards(deck.id, [{ japanese: '守る', english: 'Keep', romaji: '' }], false);
     const backup = await exportBackup();
     expect(validateBackup(backup)).toEqual(backup); // Older settings without deckView remain valid.
-    const corruptions = [null, {}, { ...backup, version: 2 }, { ...backup, decks: [...backup.decks, backup.decks[0]] }, { ...backup, cards: [{ ...backup.cards[0], deckId: 'missing' }] }, { ...backup, cards: [{ ...backup.cards[0], sortOrder: -1 }] }, { ...backup, settings: [{ ...defaults, japaneseFontSize: 500 }] }, { ...backup, settings: [] }, { ...backup, settings: [{ ...defaults, deckView: 'invalid' }] }];
+    const corruptions = [null, {}, { ...backup, version: 2 }, { ...backup, decks: [...backup.decks, backup.decks[0]] }, { ...backup, cards: [{ ...backup.cards[0], deckId: 'missing' }] }, { ...backup, cards: [{ ...backup.cards[0], sortOrder: -1 }] }, { ...backup, settings: [{ ...defaults, japaneseFontSize: 500 }] }, { ...backup, cards: [{ ...backup.cards[0], notes: 42 }] }, { ...backup, settings: [] }, { ...backup, settings: [{ ...defaults, deckView: 'invalid' }] }];
     for (const invalid of corruptions) {
       expect(() => validateBackup(invalid)).toThrow();
       await expect(restoreBackup(invalid)).rejects.toThrow();

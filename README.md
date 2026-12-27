@@ -36,27 +36,27 @@ The production preview is available at `http://localhost:4173`. Use this build t
 
 Open the three-dot **Deck actions** menu at the top right and choose **New deck**, then open the deck’s three-dot menu and choose **Edit**. Tap a deck name to study it. To reorder decks, hold a deck for a moment until it lifts, drag it over the desired position, then release. Other decks slide aside while you drag, leaving a dashed empty slot where the lifted deck will land; hold near the list’s top or bottom edge to scroll while dragging. Normal swipes still scroll, and short taps still open decks. The order saves automatically on this device and is included in backups. Editing, studying, switching views, and reloading keep that order; new and duplicated decks go at the end. In a filtered search, moving decks changes only the matching decks’ positions. Keyboard users can focus a deck name and press Alt+Up or Alt+Down to reorder; Escape cancels an active drag. Use **Deck view** beside the top three-dot menu to choose compact **List view** or **Grid view**; the choice is saved on this device. The title, search, and menu stay in place while the deck list scrolls. Edit cells directly; changes save after a short typing pause and immediately when you leave the cell. Wait for **All changes saved** before closing or reloading the app. Add a row and paste a rectangular selection from Excel or Google Sheets into its Japanese cell. Pasting fills across and down and creates rows as needed. You can paste starting in any column. Search vocabulary, select rows to delete, and use the arrows to reorder cards. The editor renders 100 matching rows at a time; **Show next 100 rows** reveals more without limiting storage.
 
-Japanese and English are required for study. Incomplete editor rows remain saved as drafts until completed; Romaji is optional. Deck options provide edit, rename, duplicate, import, CSV export, and confirmed deletion.
+Japanese and English are required for study. Incomplete editor rows remain saved as drafts until completed; Romaji and Notes are optional. Notes are editable in the fourth vocabulary column and searchable with the other fields. Deck options provide edit, rename, duplicate, import, CSV export, and confirmed deletion.
 
 ## Import from Excel, Google Sheets, or iPhone Files
 
 Default column order:
 
 ```csv
-Japanese,English,Romaji
-少子化,Declining birth rate,Shoushika
-統計,Statistics,Toukei
-取り組む,To tackle,Torikumu
+Japanese,English,Romaji,Notes
+少子化,Declining birth rate,Shoushika,
+統計,Statistics,Toukei,Used in reports
+取り組む,To tackle,Torikumu,
 ```
 
 1. On Windows, prepare your spreadsheet and choose **CSV UTF-8** when saving from Excel. Save to iCloud Drive or transfer the file to your iPhone.
 2. In Kotoba open **Deck actions (⋯)** and choose **Import vocabulary**, and select a destination deck or enter a new deck name.
 3. Choose the file. On iPhone the native picker provides access to Files, including iCloud Drive. Alternatively paste copied spreadsheet cells and choose **Preview vocabulary**.
-4. Confirm whether the first row contains headers. Recognized Japanese/English/Romaji headers are detected automatically; other headers and column orders can be mapped manually. Choose **Not included** for absent Romaji.
+4. Confirm whether the first row contains headers. Recognized Japanese/English/Romaji/Notes headers are detected automatically; other headers and column orders can be mapped manually. Choose **Not included** for absent Romaji or Notes. Existing three-column files still work; Notes is blank when omitted.
 5. Review the preview and number of valid rows. Rows without Japanese or English are excluded, with the skipped count displayed.
 6. Choose whether to skip or keep duplicates, then **Confirm import**. The imported card count is displayed.
 
-CSV and TSV support UTF-8, BOM, quoted fields, embedded commas, and multiline quoted fields. Duplicates are exact matches of Japanese, English, and Romaji after trimming surrounding whitespace, including repeated rows within the incoming file. No Romaji is generated.
+CSV and TSV support UTF-8, BOM, quoted fields, embedded commas, and multiline quoted fields. Duplicates are exact matches of Japanese, English, Romaji, and Notes after trimming surrounding whitespace, including repeated rows within the incoming file. No Romaji is generated.
 
 Exported CSV has a UTF-8 BOM for Excel compatibility. Export preserves vocabulary verbatim: treat untrusted spreadsheet content with the same care as any imported spreadsheet.
 
@@ -72,7 +72,7 @@ The card follows your finger during a horizontal drag, revealing the adjacent qu
 
 Open **Study options** to change direction, ordered/random mode, or Romaji visibility. Each menu row shows the current state and switches it when tapped. Tap outside the menu or press Escape to dismiss it; dismissing the menu does not flip the card. Preferences are saved automatically.
 
-J → E and E → J change direction without changing the item or sequence. When enabled, supplied Romaji appears only on the back/answer in both directions: below the English answer in J → E and below the Japanese answer in E → J. It never appears on a front/question side. Toggling Romaji changes visibility immediately without flipping the card. Random mode shuffles a complete sequence without replacement; Previous retraces it. Ordered restores the original deck order. The completion screen offers **Study again** to repeat the same sequence, **Reshuffle and study again** for a new sequence, or return to decks. No scores or study tracking are recorded.
+J → E and E → J change direction without changing the item or sequence. When enabled, supplied Romaji appears only on the back/answer in both directions: below the English answer in J → E and below the Japanese answer in E → J. It never appears on a front/question side. Supplied Notes appear in small print below Romaji on the answer side in both directions, or below the main answer when Romaji is off. Notes never appear on questions or neighboring swipe previews, and preserve line breaks. Notes are included in CSV exports and JSON backups; older cards and backups open with blank notes. Toggling Romaji changes visibility immediately without flipping the card. Random mode shuffles a complete sequence without replacement; Previous retraces it. Ordered restores the original deck order. The completion screen offers **Study again** to repeat the same sequence, **Reshuffle and study again** for a new sequence, or return to decks. No scores or study tracking are recorded.
 
 ## Backup and restore
 
