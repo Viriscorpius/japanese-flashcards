@@ -124,4 +124,4 @@
 - Moved Edit to the first item in each deck's three-dot options menu, alongside Rename, Duplicate, Import into deck, Export CSV, and Delete deck.
 - Updated browser flows to study via deck names and edit via options. Added checks for hidden Edit, removal of the Study deck control from Decks, and keyboard activation of the deck name. Updated README instructions.
 - Validation: TypeScript and production build passed; all 26 Edge/WebKit browser cases passed, including study, editing, menus, scrolling, and offline use. Inspected desktop and mobile Decks screenshots. Physical iPhone testing is not claimed.
-- Public deployment awaits user approval, as required by the original project brief.
+- User approved publication. Commit `69198bc` deployed successfully in GitHub Actions run `52110605325`. Build and deploy jobs passed; verified the deployed commit, public HTTP 200 response, deck-name study handlers, Edit in each deck options menu, deck-name styling, and absence of the old tile button classes in the live assets.
