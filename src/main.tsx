@@ -221,7 +221,7 @@ function Study({ deck, decks, choose, settings, updateSettings, back }: { deck: 
     const dx = touch.clientX - gesture.x; const dy = touch.clientY - gesture.y;
     if (Math.max(Math.abs(dx), Math.abs(dy)) >= 10) suppressTap.current = true;
     if (gesture.vertical || Math.abs(dx) < 60 || Math.abs(dx) <= Math.abs(dy) * 1.3) return;
-    if (dx > 0) next(); else if (index > 0) previous();
+    if (dx < 0) next(); else if (index > 0) previous();
   };
   const complete = sequence.length > 0 && index === sequence.length;
   useEffect(() => { const handler = (e: KeyboardEvent) => {
@@ -250,7 +250,7 @@ function Study({ deck, decks, choose, settings, updateSettings, back }: { deck: 
     </header>
     <progress aria-label="Deck progress" value={complete ? sequence.length : index} max={sequence.length || 1}/>
     {!cards ? <div className="study-empty">Loading cards…</div> : !sequence.length ? <div className="study-empty"><h2>No complete cards yet.</h2><p>Add vocabulary with both Japanese and English to this deck.</p><button onClick={back}>Return to decks</button></div> : complete ? <div className="completion"><span lang="ja">おつかれさま</span><h2>You’ve reached the end.</h2><p>Take another pass, or come back whenever you like.</p><button className="primary" onClick={() => restart(false)}>Study again</button><button onClick={() => restart(true)}>Reshuffle and study again</button><button className="text-button" onClick={back}>Return to decks</button></div> : <>
-      <button ref={cardElement} className="flashcard" aria-label={`Flashcard, ${flipped ? 'answer' : 'question'}, ${face?.japanese ? 'Japanese' : 'English'}. Tap to flip. Swipe right for next, left for previous.`} onTouchStart={startSwipe} onTouchMove={trackSwipe} onTouchEnd={endSwipe} onTouchCancel={() => { swipe.current = null; suppressTap.current = true; }} onClick={event => { if (suppressTap.current && event.detail !== 0) { suppressTap.current = false; return; } setFlipped(f => !f); }}><span className="card-word" lang={face?.japanese ? 'ja' : 'en'} style={{ fontSize: face?.japanese ? settings.japaneseFontSize : settings.englishFontSize }}>{face?.text}{face?.romaji && <span className="romaji" style={{ fontSize: settings.romajiFontSize }} lang="ja-Latn">{face.romaji}</span>}</span></button>
+      <button ref={cardElement} className="flashcard" aria-label={`Flashcard, ${flipped ? 'answer' : 'question'}, ${face?.japanese ? 'Japanese' : 'English'}. Tap to flip. Swipe left for next, right for previous.`} onTouchStart={startSwipe} onTouchMove={trackSwipe} onTouchEnd={endSwipe} onTouchCancel={() => { swipe.current = null; suppressTap.current = true; }} onClick={event => { if (suppressTap.current && event.detail !== 0) { suppressTap.current = false; return; } setFlipped(f => !f); }}><span className="card-word" lang={face?.japanese ? 'ja' : 'en'} style={{ fontSize: face?.japanese ? settings.japaneseFontSize : settings.englishFontSize }}>{face?.text}{face?.romaji && <span className="romaji" style={{ fontSize: settings.romajiFontSize }} lang="ja-Latn">{face.romaji}</span>}</span></button>
     </>}
   </section>;
 }

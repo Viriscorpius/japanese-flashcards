@@ -82,3 +82,9 @@
 - Removed the corresponding unused styles and collapsed the spacing on desktop and mobile.
 - Validation: TypeScript and production build passed; all six relevant Edge/WebKit browser checks for deck lifecycle, file import/export/search, and mobile/offline layouts passed. Inspected desktop and mobile deck screenshots. No new tests were added for this text/layout cleanup.
 - User approved publication. Commit `14170e4` deployed successfully in GitHub Actions run `52050955901`. Both build and deploy jobs passed; verified the public page's HTTP 200 response, compact Decks toolbar and spacing, and absence of the removed promotional headings, slogan bar, import promotion, and taglines in the live bundle.
+
+## Reversed swipe directions
+- Changed touch navigation to swipe left for Next and right for Previous, including moving left from the last card to completion. Updated accessible instructions and the README.
+- Updated gesture regressions for both ordered and shuffled decks, the first-card boundary, answer-side reset, compatibility-click suppression, and ignored/cancelled gestures using the new forward direction.
+- Validation: TypeScript and production build passed; all four affected Edge/WebKit gesture checks passed.
+- Public deployment awaits approval under the original project brief.

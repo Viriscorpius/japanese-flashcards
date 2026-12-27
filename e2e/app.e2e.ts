@@ -203,7 +203,7 @@ test('study options stay in the menu and dismiss without flipping the card', asy
 test.describe('touch navigation', () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
 
-  test('right swipes advance and left swipes retrace ordered and random decks', async ({ page, context, browserName }) => {
+  test('left swipes advance and right swipes retrace ordered and random decks', async ({ page, context, browserName }) => {
     await importVocabulary(page);
     await page.getByRole('button', { name: 'Study deck', exact: true }).click();
     const card = page.locator('.flashcard');
@@ -218,20 +218,20 @@ test.describe('touch navigation', () => {
       await native.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     };
     await card.tap(); await expect(card).toHaveAccessibleName(/Flashcard, answer,/);
-    await swipe(false); await expect(counter).toHaveText('1 / 3'); await expect(card).toHaveAccessibleName(/Flashcard, answer,/);
-    await swipe(true); await expect(counter).toHaveText('2 / 3'); await expect(card).toContainText('傾向'); await expect(card).toHaveAccessibleName(/Flashcard, question,/);
-    await swipe(false); await expect(counter).toHaveText('1 / 3'); await expect(card).toContainText('統計'); await expect(card).toHaveAccessibleName(/Flashcard, question,/);
+    await swipe(true); await expect(counter).toHaveText('1 / 3'); await expect(card).toHaveAccessibleName(/Flashcard, answer,/);
+    await swipe(false); await expect(counter).toHaveText('2 / 3'); await expect(card).toContainText('傾向'); await expect(card).toHaveAccessibleName(/Flashcard, question,/);
+    await swipe(true); await expect(counter).toHaveText('1 / 3'); await expect(card).toContainText('統計'); await expect(card).toHaveAccessibleName(/Flashcard, question,/);
     await toggleStudyOption(page, 'Card order: Ordered');
     const words: string[] = [];
     for (let i = 0; i < 3; i++) {
       await expect(counter).toHaveText(`${i + 1} / 3`); await expect(card).toHaveAccessibleName(/Flashcard, question,/);
       words.push(await page.locator('.card-word').innerText());
-      if (i < 2) await swipe(true);
+      if (i < 2) await swipe(false);
     }
     expect(new Set(words).size).toBe(3);
-    await swipe(false); await expect(counter).toHaveText('2 / 3'); await expect(page.locator('.card-word')).toHaveText(words[1]);
-    await swipe(true); await expect(counter).toHaveText('3 / 3'); await expect(page.locator('.card-word')).toHaveText(words[2]);
-    await swipe(true); await expect(page.getByRole('heading', { name: 'You’ve reached the end.' })).toBeVisible();
+    await swipe(true); await expect(counter).toHaveText('2 / 3'); await expect(page.locator('.card-word')).toHaveText(words[1]);
+    await swipe(false); await expect(counter).toHaveText('3 / 3'); await expect(page.locator('.card-word')).toHaveText(words[2]);
+    await swipe(false); await expect(page.getByRole('heading', { name: 'You’ve reached the end.' })).toBeVisible();
     await page.keyboard.press('ArrowLeft');
     await expect(card).toHaveAccessibleName(/Flashcard, question,/); await expect(page.locator('.card-word')).toHaveText(words[2]);
     if (native) await native.detach();
@@ -269,21 +269,21 @@ test.describe('touch navigation', () => {
     const card = page.locator('.flashcard');
     await expect(card).toHaveCSS('touch-action', 'pan-y pinch-zoom');
     for (const points of [
-      [[100, 200], [125, 200]],
-      [[100, 200], [104, 260]],
-      [[100, 200], [180, 275]],
-      [[100, 200], [104, 240], [240, 250]],
+      [[240, 200], [215, 200]],
+      [[240, 200], [236, 260]],
+      [[240, 200], [160, 275]],
+      [[240, 200], [236, 240], [100, 250]],
     ] as Array<Array<[number, number]>>) {
       await cardGesture(page, points);
       await expect(page.locator('.study-position')).toHaveText('1 / 3'); await expect(card).toHaveAccessibleName(/Flashcard, question,/);
     }
     for (const mode of ['cancel', 'multi'] as const) {
-      await cardGesture(page, [[100, 200], [240, 200]], mode);
+      await cardGesture(page, [[240, 200], [100, 200]], mode);
       await expect(page.locator('.study-position')).toHaveText('1 / 3'); await expect(card).toHaveAccessibleName(/Flashcard, question,/);
     }
     await card.tap(); await expect(card).toHaveAccessibleName(/Flashcard, answer,/);
     await card.tap(); await expect(card).toHaveAccessibleName(/Flashcard, question,/);
-    await cardGesture(page, [[100, 200], [240, 200]]);
+    await cardGesture(page, [[240, 200], [100, 200]]);
     await expect(page.locator('.study-position')).toHaveText('2 / 3'); await expect(card).toHaveAccessibleName(/Flashcard, question,/);
     await card.tap(); await expect(card).toHaveAccessibleName(/Flashcard, answer,/);
   });
