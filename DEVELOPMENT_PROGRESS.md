@@ -140,4 +140,4 @@
 - Anchored each deck options panel to the deck tile and constrained its width to the available tile space. Left-column compact cards no longer position their right-aligned menu beyond the visible list.
 - Added regression coverage for both cards at 320, 390, 760, and 1440 pixels, checking menu horizontal bounds and hit-testing all actions for usability.
 - Validation: TypeScript and production build passed; all 10 affected Edge/WebKit checks passed, covering the new bounds regression, List/Grid switching, deck lifecycle/editing, import/export, and mobile/offline use. Inspected the left-column mobile menu screenshot. Physical iPhone testing is not claimed.
-- Public deployment awaits user approval, as required by the original project brief.
+- User approved publication. Commit `57d7e4e` deployed successfully in GitHub Actions run `52180464585`. Build and deploy jobs passed; verified the deployed commit, public HTTP 200 response, card-relative menu anchoring, and tile-width-constrained panel CSS in the live stylesheet.
