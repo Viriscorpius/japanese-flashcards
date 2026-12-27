@@ -116,4 +116,4 @@
 - Kept the header and navigation stationary while only the deck list scrolls. Returning from study or editing restores the list position; searching resets it to the top. Other screens retain their normal scrolling.
 - The menu supports Escape and outside-tap dismissal with focus returned to its trigger. Updated creation/import browser flows and added menu and fixed-header coverage.
 - Validation: TypeScript and production build passed. All 24 existing Edge/WebKit browser cases passed; the two new menu cases passed after correcting their test selector for the import dialog heading. Inspected desktop/mobile Decks and mobile menu screenshots. Physical iPhone testing is not claimed.
-- Public deployment awaits user approval, as required by the original project brief.
+- User approved publication. Commit `3438950` deployed successfully in GitHub Actions run `52109644911`. Build and deploy jobs passed; verified the deployed commit, public HTTP 200 response, Deck actions menu with New deck and Import vocabulary, fixed Decks header, scrollable collection, and viewport-lock CSS in the live assets.
