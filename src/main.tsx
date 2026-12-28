@@ -8,7 +8,7 @@ import { useDeckReorder } from './useDeckReorder';
 import './styles.css';
 
 type Screen = 'decks' | 'editor' | 'study' | 'settings';
-type IconName = 'decks' | 'study' | 'settings' | 'plus' | 'arrow' | 'upload' | 'search' | 'more' | 'close' | 'list' | 'grid';
+type IconName = 'decks' | 'study' | 'settings' | 'plus' | 'arrow' | 'upload' | 'search' | 'more' | 'close' | 'list' | 'grid' | 'sun' | 'download';
 function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   const paths: Record<IconName, React.ReactNode> = {
     decks: <><rect x="4" y="5" width="14" height="16" rx="2"/><path d="M8 2h11a2 2 0 0 1 2 2v13M8 10h6M8 14h6"/></>,
@@ -18,6 +18,8 @@ function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
     upload: <><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></>,
     search: <><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></>,
     more: <><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></>,
+    sun: <><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5"/></>,
+    download: <><path d="M12 3v13m-5-5 5 5 5-5M4 17v4h16v-4"/></>,
     list: <><path d="M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1"/></>,
     grid: <><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></>,
     close: <path d="m6 6 12 12M6 18 18 6"/>,
@@ -328,11 +330,31 @@ function Study({ deck, decks, choose, settings, updateSettings, back }: { deck: 
 
 function SettingsView({ settings, update, run, notify, restored }: { settings: Settings; update: (s: Partial<Settings>) => void; run: Run; notify: (s: string) => void; restored: () => void }) {
   const [backup, setBackup] = useState<Backup | null>(null); const [busy, setBusy] = useState(false);
-  return <><header className="compact-head"><div><p className="eyebrow">MAKE YOURSELF AT HOME</p><h1>Settings</h1><p className="subtitle">A few preferences for a comfortable study session.</p></div></header><div className="settings-grid">
-    <section className="settings-panel"><h2>Appearance</h2><label>Theme<select value={settings.theme} onChange={e => update({ theme: e.target.value as Settings['theme'] })}><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>{(['japaneseFontSize', 'englishFontSize', 'romajiFontSize'] as const).map((key, i) => <label key={key}>{['Japanese', 'English', 'Romaji'][i]} font size <span className="muted">{settings[key]} px</span><input type="range" min="12" max="80" value={settings[key]} onChange={e => update({ [key]: Number(e.target.value) })}/></label>)}<div className="font-preview"><span lang="ja" style={{ fontSize: settings.japaneseFontSize }}>言葉</span><span style={{ fontSize: settings.romajiFontSize }}>Kotoba</span><span style={{ fontSize: settings.englishFontSize }}>Words</span></div></section>
-    <section className="settings-panel"><h2>Study defaults</h2><label>Study direction<select value={settings.studyDirection} onChange={e => update({ studyDirection: e.target.value as Settings['studyDirection'] })}><option value="JE">Japanese → English</option><option value="EJ">English → Japanese</option></select></label><label>Card order<select value={settings.studyOrder} onChange={e => update({ studyOrder: e.target.value as Settings['studyOrder'] })}><option value="ordered">Ordered</option><option value="random">Random</option></select></label><label className="check"><input type="checkbox" checked={settings.showRomaji} onChange={e => update({ showRomaji: e.target.checked })}/>Show supplied Romaji on answers in both directions</label><p className="muted">Changes you make while studying are remembered here, too.</p></section>
-    <section className="settings-panel backup-panel"><div><h2>Keep a copy of your words</h2><p>Your decks live in this browser on this device. Deleting browser data, removing the app, or losing this device may remove your vocabulary. Back up regularly.</p><p className="muted">A JSON backup includes every deck, card, and preference. On iPhone, save or share the download to Files / iCloud Drive where supported.</p></div><div className="backup-actions"><button className="primary" onClick={() => void run(async () => { const b = await exportBackup(); download(`kotoba-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(b, null, 2), 'application/json'); notify('Backup download started.'); })}>Download JSON backup</button><label className="button-label">Restore JSON backup<input type="file" accept=".json,application/json" onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void run(async () => { setBackup(validateBackup(JSON.parse(await file.text()))); }); }}/></label></div></section>
-  </div>{backup && <Modal title="Replace all local data?" close={busy ? () => {} : () => setBackup(null)}><p>This backup contains {backup.decks.length.toLocaleString()} decks and {backup.cards.length.toLocaleString()} cards. Restoring replaces all current decks, cards, and settings. Download a current backup first if you need to keep them.</p><div className="modal-actions"><button disabled={busy} onClick={() => setBackup(null)}>Cancel</button><button className="danger" disabled={busy} onClick={() => { setBusy(true); void run(async () => { try { await restoreBackup(backup); setBackup(null); restored(); notify('Backup restored.'); } finally { setBusy(false); } }); }}>{busy ? 'Restoring…' : 'Replace and restore'}</button></div></Modal>}</>;
+  return <><section className="settings-page">
+    <header className="settings-header"><h1>Settings</h1></header>
+    <div className="settings-grid">
+      <section className="settings-panel" aria-labelledby="appearance-heading">
+        <h2 id="appearance-heading"><Icon name="sun"/>Appearance</h2>
+        <label className="settings-row"><span>Theme</span><select value={settings.theme} onChange={e => update({ theme: e.target.value as Settings['theme'] })}><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+        <fieldset className="settings-fonts"><legend>Text size <span>(px)</span></legend>
+          {(['japaneseFontSize', 'englishFontSize', 'romajiFontSize'] as const).map((key, i) => <label className="font-size-row" key={key}><span>{['Japanese', 'English', 'Romaji'][i]}</span><span className="font-size-control"><input aria-label={`${['Japanese', 'English', 'Romaji'][i]} font size`} type="range" min="12" max="80" value={settings[key]} onChange={e => update({ [key]: Number(e.target.value) })}/><output aria-hidden="true">{settings[key]}</output></span></label>)}
+        </fieldset>
+      </section>
+      <section className="settings-panel" aria-labelledby="study-heading">
+        <h2 id="study-heading"><Icon name="study"/>Study</h2>
+        <label className="settings-row"><span>Direction</span><select aria-label="Study direction" value={settings.studyDirection} onChange={e => update({ studyDirection: e.target.value as Settings['studyDirection'] })}><option value="JE" aria-label="Japanese to English">J → E</option><option value="EJ" aria-label="English to Japanese">E → J</option></select></label>
+        <label className="settings-row"><span>Order</span><select aria-label="Card order" value={settings.studyOrder} onChange={e => update({ studyOrder: e.target.value as Settings['studyOrder'] })}><option value="ordered">Ordered</option><option value="random">Random</option></select></label>
+        <div className="settings-row"><span>Romaji</span><button className="settings-switch" type="button" role="switch" aria-label="Show Romaji" aria-checked={settings.showRomaji} onClick={() => update({ showRomaji: !settings.showRomaji })}><span className="switch-track"><span/></span></button></div>
+      </section>
+      <section className="settings-panel backup-panel" aria-labelledby="backup-heading">
+        <div><h2 id="backup-heading"><Icon name="download"/>Backup</h2><p>Stored on this device. Keep a backup.</p></div>
+        <div className="backup-actions">
+          <button className="primary" aria-label="Download JSON backup" onClick={() => void run(async () => { const b = await exportBackup(); download(`kotoba-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(b, null, 2), 'application/json'); notify('Backup download started.'); })}><Icon name="download"/>Back up</button>
+          <label className="button-label"><Icon name="upload"/>Restore<input aria-label="Restore JSON backup" type="file" accept=".json,application/json" onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void run(async () => { setBackup(validateBackup(JSON.parse(await file.text()))); }); }}/></label>
+        </div>
+      </section>
+    </div>
+  </section>{backup && <Modal title="Replace all local data?" close={busy ? () => {} : () => setBackup(null)}><p>This backup contains {backup.decks.length.toLocaleString()} decks and {backup.cards.length.toLocaleString()} cards. Restoring replaces all current decks, cards, and settings. Download a current backup first if you need to keep them.</p><div className="modal-actions"><button disabled={busy} onClick={() => setBackup(null)}>Cancel</button><button className="danger" disabled={busy} onClick={() => { setBusy(true); void run(async () => { try { await restoreBackup(backup); setBackup(null); restored(); notify('Backup restored.'); } finally { setBusy(false); } }); }}>{busy ? 'Restoring…' : 'Replace and restore'}</button></div></Modal>}</>;
 }
 
 createRoot(document.getElementById('root')!).render(<React.StrictMode><App/></React.StrictMode>);

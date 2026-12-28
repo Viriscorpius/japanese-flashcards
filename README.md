@@ -76,7 +76,7 @@ J → E and E → J change direction without changing the item or sequence. When
 
 ## Backup and restore
 
-In **Settings**, download a JSON backup of all decks, cards (including drafts), and preferences. On iPhone, open the downloaded file and use Share / Save to Files to keep it in iCloud Drive where supported by Safari. Individual decks can also be exported as CSV.
+Settings groups controls into **Appearance**, **Study**, and **Backup**. In **Settings → Backup**, choose **Back up** to download a JSON backup of all decks, cards (including drafts), and preferences. On iPhone, open the downloaded file and use Share / Save to Files to keep it in iCloud Drive where supported by Safari. Individual decks can also be exported as CSV.
 
 Restore validates the JSON structure, identifiers, relationships, and settings before asking for confirmation. It replaces the entire local database atomically. Back up current data first. Clearing browser data, uninstalling the PWA, storage eviction, or losing the device can remove locally stored vocabulary. Storage is browser/device-specific; Safari and an installed Home Screen app may have separate storage, so back up and restore when switching contexts. There is no imposed card/deck limit; available device storage and memory still apply.
 

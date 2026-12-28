@@ -891,6 +891,48 @@ test.describe('touch navigation', () => {
   });
 });
 
+test('compact settings keep preferences accessible, touch-sized, and persistent', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
+  await expect(page.locator('.settings-page .eyebrow,.settings-page .subtitle,.font-preview')).toHaveCount(0);
+  await expect(page.getByText('Changes you make while studying are remembered here, too.')).toHaveCount(0);
+  await page.getByRole('combobox', { name: 'Study direction', exact: true }).selectOption('EJ');
+  await page.getByRole('combobox', { name: 'Card order', exact: true }).selectOption('random');
+  const romaji = page.getByRole('switch', { name: 'Show Romaji', exact: true });
+  await romaji.focus(); await page.keyboard.press('Space');
+  await expect(romaji).toHaveAttribute('aria-checked', 'true');
+  const size = page.getByRole('slider', { name: 'Japanese font size', exact: true });
+  await size.focus(); await page.keyboard.press('ArrowRight');
+  await expect(size).toHaveValue('45');
+  await page.getByRole('combobox', { name: 'Theme', exact: true }).selectOption('dark');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.reload();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await expect(page.getByRole('combobox', { name: 'Study direction', exact: true })).toHaveValue('EJ');
+  await expect(page.getByRole('combobox', { name: 'Card order', exact: true })).toHaveValue('random');
+  await expect(romaji).toHaveAttribute('aria-checked', 'true');
+  await expect(size).toHaveValue('45');
+  await expect(page.getByRole('combobox', { name: 'Theme', exact: true })).toHaveValue('dark');
+  for (const width of [390, 320, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    const toggle = (await romaji.boundingBox())!;
+    expect(toggle.width).toBeGreaterThanOrEqual(44); expect(toggle.height).toBeGreaterThanOrEqual(44);
+    if (width < 760) {
+      const actions = (await page.locator('.backup-actions').boundingBox())!;
+      expect(actions.height).toBeLessThanOrEqual(48);
+      const navigation = (await page.locator('.sidebar').boundingBox())!;
+      expect(actions.y + actions.height).toBeLessThanOrEqual(navigation.y);
+    }
+    await page.screenshot({ path: `test-results/settings-${width}-${test.info().project.name}.png`, fullPage: true });
+  }
+  await page.getByRole('combobox', { name: 'Theme', exact: true }).selectOption('light');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: `test-results/settings-light-${test.info().project.name}.png`, fullPage: true, animations: 'disabled' });
+});
+
 test('backup download, validation and confirmed restore', async ({ page }) => {
   await importVocabulary(page);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();

@@ -183,3 +183,11 @@
 - Added a version 4 database migration for blank notes on existing cards. JSON backups preserve notes; legacy backups restore blank notes, and malformed note values are rejected before replacing data. Updated README and spreadsheet examples.
 - Validation: TypeScript, production build, all 14 unit tests, and all 42 Edge/WebKit browser cases passed. Coverage includes migration and legacy backups, optional/custom column mapping, quoted multiline notes, duplicate handling, autosave/reload, four-column paste/search/export, answer-only notes in both directions with Romaji on/off, JSON backup contents, long-note internal scrolling, and existing deck/study/offline flows. Inspected phone answer screenshots with and without Romaji. Physical iPhone testing is not claimed.
 - User approved publication. Commit `267100e` deployed successfully in GitHub Actions run `52186571855`. Build and deploy jobs passed; verified the deployed commit, public HTTP 200 response, fourth Notes editor/export field, answer-side note rendering and small-print stylesheet, and version 4 legacy-card migration in the live assets.
+
+
+## Compact Settings page
+- Removed the promotional eyebrow, introductory subtitle, large font sample, repeated preference explanation, and long backup-page paragraphs.
+- Grouped controls into compact Appearance, Study, and Backup panels. Theme and study preferences use concise rows; font sizes share inline sliders with numeric values. Replaced the long Romaji checkbox sentence with a labeled switch.
+- Added restrained section/action icons and shortened visible backup actions to Back up and Restore, while preserving descriptive accessible names, file validation, and the existing restore confirmation. Kept one brief local-storage reminder.
+- Validation: TypeScript and production build passed; all six relevant Edge/WebKit browser checks passed. Checked preference persistence, keyboard slider/switch use, light/dark themes, 320/390/1440-pixel layouts, 44-pixel touch targets, backup download/invalid-file handling/confirmed restore, and Notes backup use. Inspected mobile and desktop settings screenshots. Physical iPhone testing is not claimed.
+- Public deployment awaits user approval, as required by the original project brief.
