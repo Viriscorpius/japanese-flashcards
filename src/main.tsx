@@ -8,7 +8,7 @@ import { useDeckReorder } from './useDeckReorder';
 import './styles.css';
 
 type Screen = 'decks' | 'editor' | 'study' | 'settings';
-type IconName = 'decks' | 'study' | 'settings' | 'plus' | 'arrow' | 'upload' | 'search' | 'more' | 'close' | 'list' | 'grid' | 'sun' | 'download';
+type IconName = 'decks' | 'study' | 'settings' | 'plus' | 'arrow' | 'upload' | 'search' | 'more' | 'close' | 'list' | 'grid' | 'sun' | 'download' | 'trash';
 function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   const paths: Record<IconName, React.ReactNode> = {
     decks: <><rect x="4" y="5" width="14" height="16" rx="2"/><path d="M8 2h11a2 2 0 0 1 2 2v13M8 10h6M8 14h6"/></>,
@@ -18,6 +18,7 @@ function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
     upload: <><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></>,
     search: <><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></>,
     more: <><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></>,
+    trash: <><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></>,
     sun: <><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5"/></>,
     download: <><path d="M12 3v13m-5-5 5 5 5-5M4 17v4h16v-4"/></>,
     list: <><path d="M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1"/></>,
@@ -69,6 +70,28 @@ function App() {
     window.scrollTo(0, 0);
     return () => document.documentElement.classList.remove('settings-open');
   }, [screen]);
+  useLayoutEffect(() => {
+    if (screen !== 'editor') return;
+    const root = document.documentElement;
+    root.classList.add('editor-open');
+    window.scrollTo(0, 0);
+    const viewport = window.visualViewport;
+    const resize = () => {
+      if (viewport && Math.abs(viewport.scale - 1) > .01) return;
+      root.style.setProperty('--editor-height', `${viewport?.height ?? window.innerHeight}px`);
+      root.style.setProperty('--editor-top', `${viewport?.offsetTop ?? 0}px`);
+    };
+    resize();
+    viewport?.addEventListener('resize', resize);
+    viewport?.addEventListener('scroll', resize);
+    window.addEventListener('resize', resize);
+    return () => {
+      root.classList.remove('editor-open');
+      root.style.removeProperty('--editor-height'); root.style.removeProperty('--editor-top');
+      viewport?.removeEventListener('resize', resize); viewport?.removeEventListener('scroll', resize);
+      window.removeEventListener('resize', resize);
+    };
+  }, [screen]);
   useEffect(() => {
     if (screen !== 'decks') return;
     const dismissOutside = (event: PointerEvent) => {
@@ -116,7 +139,7 @@ function App() {
   const visibleById = new Map(visibleDecks.map(deck => [deck.id, deck]));
   const displayedDecks = reorder.order.map(id => visibleById.get(id)!).filter(Boolean);
   const liftedDeck = decks.find(deck => deck.id === reorder.drag?.id);
-  return <div className={`app ${screen === 'study' ? 'studying' : screen === 'decks' ? 'browsing-decks' : screen === 'settings' ? 'viewing-settings' : ''}`}>
+  return <div className={`app ${screen === 'study' ? 'studying' : screen === 'decks' ? 'browsing-decks' : screen === 'settings' ? 'viewing-settings' : screen === 'editor' ? 'editing-cards' : ''}`}>
     <aside className="sidebar"><a href="#" className="brand" onClick={e => { e.preventDefault(); setScreen('decks'); }}><span className="brand-mark" lang="ja">言</span><span>kotoba<span className="brand-sub">JAPANESE FLASHCARDS</span></span></a>
       <nav aria-label="Main navigation">{(['decks', 'study', 'settings'] as const).map(tab => <button key={tab} aria-label={tab[0].toUpperCase() + tab.slice(1)} className={screen === tab || (tab === 'decks' && screen === 'editor') ? 'nav active' : 'nav'} onClick={() => navigate(tab)}><Icon name={tab}/><span>{tab[0].toUpperCase() + tab.slice(1)}</span>{tab === 'decks' && <span className="nav-count">{decks.length}</span>}</button>)}</nav>
       <div className="sidebar-foot"><span className="local-dot"/> Stored on this device</div>
@@ -231,13 +254,18 @@ function Editor({ deck, back, study, importRows, run }: { deck: Deck; back: () =
   const move = (card: Card, delta: number) => write(async () => { await db.transaction('rw', db.cards, db.decks, async () => { const all = await db.cards.where('deckId').equals(deck.id).sortBy('sortOrder'); const index = all.findIndex(c => c.id === card.id); const other = all[index + delta]; if (!other) return; [all[index], all[index + delta]] = [all[index + delta], all[index]]; const now = Date.now(); await db.cards.bulkPut(all.map((c, i) => ({ ...c, sortOrder: i, updatedAt: now }))); await db.decks.update(deck.id, { updatedAt: now }); }); });
   const filtered = cards.filter(c => fields.some(f => (c[f] || '').toLowerCase().includes(query.toLowerCase())));
   const visible = filtered.slice(0, limit);
-  return <><button className="back text-button" onClick={back}>← Back to decks</button><header className="compact-head"><div><p className="eyebrow">VOCABULARY EDITOR</p><h1>{deck.name}</h1><p className="subtitle">{cards.length.toLocaleString()} cards · <span role="status">{status.startsWith('Save failed') ? status : pendingCells.size ? 'Saving…' : status}</span></p></div><div className="head-actions"><button onClick={importRows}><Icon name="upload"/>Import</button><button className="primary" onClick={study}><Icon name="study"/>Study deck</button></div></header>
-    <p className="editor-hint">Edit any cell. Paste spreadsheet rows into a cell to fill across and down. Japanese and English are required for study.</p>
-    <div className="editor-toolbar"><label className="search"><Icon name="search"/><input placeholder="Search vocabulary…" aria-label="Search vocabulary" value={query} onChange={e => { setQuery(e.target.value); setLimit(100); }}/></label><div className="head-actions">{selected.size > 0 && <button className="danger-text" onClick={() => setConfirmDelete([...selected])}>Delete selected ({selected.size})</button>}<button onClick={add}><Icon name="plus"/>Add row</button></div></div>
-    <div className="table-wrap"><table className="vocab-table"><thead><tr><th><input aria-label="Select visible rows" type="checkbox" checked={visible.length > 0 && visible.every(c => selected.has(c.id))} onChange={e => setSelected(prev => { const next = new Set(prev); visible.forEach(c => e.target.checked ? next.add(c.id) : next.delete(c.id)); return next; })}/></th><th>No.</th><th>Japanese <span>*</span></th><th>English <span>*</span></th><th>Romaji <span>optional</span></th><th>Notes <span>optional</span></th><th>Order / delete</th></tr></thead><tbody>{visible.map(card => <tr key={card.id} className={!card.japanese.trim() || !card.english.trim() ? 'incomplete' : ''}><td><input aria-label={`Select row ${card.sortOrder + 1}`} type="checkbox" checked={selected.has(card.id)} onChange={e => setSelected(prev => { const next = new Set(prev); if (e.target.checked) next.add(card.id); else next.delete(card.id); return next; })}/></td><td className="row-number">{cards.indexOf(card) + 1}</td>{fields.map(field => <td key={field} data-label={field[0].toUpperCase() + field.slice(1)}><Cell pending={saving => setPendingCells(previous => { const key = `${card.id}:${field}`; if (previous.has(key) === saving) return previous; const next = new Set(previous); if (saving) next.add(key); else next.delete(key); return next; })} value={card[field] || ''} label={`${field} row ${cards.indexOf(card) + 1}`} commit={text => write(async () => { await db.transaction('rw', db.cards, db.decks, async () => { await db.cards.update(card.id, { [field]: text, updatedAt: Date.now() }); await db.decks.update(deck.id, { updatedAt: Date.now() }); }); })} paste={raw => paste(card, field, raw)}/></td>)}<td className="row-actions"><button aria-label={`Move row ${cards.indexOf(card) + 1} up`} disabled={cards[0]?.id === card.id} onClick={() => move(card, -1)}>↑</button><button aria-label={`Move row ${cards.indexOf(card) + 1} down`} disabled={cards.at(-1)?.id === card.id} onClick={() => move(card, 1)}>↓</button><button aria-label={`Delete row ${cards.indexOf(card) + 1}`} onClick={() => setConfirmDelete([card.id])}>×</button></td></tr>)}</tbody></table></div>
+  return <><section className="editor-page">
+    <header className="editor-header compact-head">
+      <button className="icon-button editor-back" aria-label="Back to decks" title="Back to decks" onClick={back}><Icon name="arrow"/></button>
+      <div className="editor-title"><h1 title={deck.name}>{deck.name}</h1><p className="subtitle">{cards.length.toLocaleString()} cards · <span role="status">{status.startsWith('Save failed') ? status : pendingCells.size ? 'Saving…' : status}</span></p></div>
+      <div className="head-actions"><button aria-label="Import" onClick={importRows}><Icon name="upload"/><span className="editor-control-text">Import</span></button><button className="primary" aria-label="Study deck" onClick={study}><Icon name="study"/><span className="editor-control-text">Study</span></button></div>
+    </header>
+    <div className="editor-toolbar"><label className="search"><Icon name="search"/><input placeholder="Search vocabulary…" aria-label="Search vocabulary" value={query} onChange={e => { setQuery(e.target.value); setLimit(100); }}/></label><div className="head-actions">{selected.size > 0 && <button className="danger-text" aria-label={`Delete selected (${selected.size})`} onClick={() => setConfirmDelete([...selected])}><Icon name="trash"/><span>{selected.size}</span></button>}<button aria-label="Add row" onClick={add}><Icon name="plus"/><span className="editor-control-text">Add row</span></button></div></div>
+    <div className="table-wrap" role="region" aria-label="Card rows" tabIndex={0}><table className="vocab-table"><thead><tr><th><input aria-label="Select visible rows" type="checkbox" checked={visible.length > 0 && visible.every(c => selected.has(c.id))} onChange={e => setSelected(prev => { const next = new Set(prev); visible.forEach(c => e.target.checked ? next.add(c.id) : next.delete(c.id)); return next; })}/></th><th>No.</th><th>Japanese <span>*</span></th><th>English <span>*</span></th><th>Romaji <span>optional</span></th><th>Notes <span>optional</span></th><th>Order / delete</th></tr></thead><tbody>{visible.map(card => <tr key={card.id} data-card-id={card.id} className={!card.japanese.trim() || !card.english.trim() ? 'incomplete' : ''}><td><input aria-label={`Select row ${card.sortOrder + 1}`} type="checkbox" checked={selected.has(card.id)} onChange={e => setSelected(prev => { const next = new Set(prev); if (e.target.checked) next.add(card.id); else next.delete(card.id); return next; })}/></td><td className="row-number">{cards.indexOf(card) + 1}</td>{fields.map(field => <td key={field} data-label={field[0].toUpperCase() + field.slice(1)}><Cell pending={saving => setPendingCells(previous => { const key = `${card.id}:${field}`; if (previous.has(key) === saving) return previous; const next = new Set(previous); if (saving) next.add(key); else next.delete(key); return next; })} value={card[field] || ''} label={`${field} row ${cards.indexOf(card) + 1}`} commit={text => write(async () => { await db.transaction('rw', db.cards, db.decks, async () => { await db.cards.update(card.id, { [field]: text, updatedAt: Date.now() }); await db.decks.update(deck.id, { updatedAt: Date.now() }); }); })} paste={raw => paste(card, field, raw)}/></td>)}<td className="row-actions"><button aria-label={`Move row ${cards.indexOf(card) + 1} up`} disabled={cards[0]?.id === card.id} onClick={() => move(card, -1)}>↑</button><button aria-label={`Move row ${cards.indexOf(card) + 1} down`} disabled={cards.at(-1)?.id === card.id} onClick={() => move(card, 1)}>↓</button><button aria-label={`Delete row ${cards.indexOf(card) + 1}`} onClick={() => setConfirmDelete([card.id])}>×</button></td></tr>)}</tbody></table></div>
     {!cards.length && <div className="editor-empty"><p>Your deck is ready for its first words.</p><button onClick={add}>Add a row</button><button onClick={importRows}>Import vocabulary</button></div>}
     {filtered.length > limit && <button className="load-more" onClick={() => setLimit(n => n + 100)}>Show next 100 rows ({filtered.length.toLocaleString()} total)</button>}
-    {cards.some(c => !c.japanese.trim() || !c.english.trim()) && <p className="muted">Incomplete rows are saved as drafts and excluded from study.</p>}
+    {cards.some(c => !c.japanese.trim() || !c.english.trim()) && <p className="muted editor-drafts">Draft rows are saved but not studied.</p>}
+    </section>
     {confirmDelete && <Modal title={`Delete ${confirmDelete.length} ${confirmDelete.length === 1 ? 'row' : 'rows'}?`} close={() => setConfirmDelete(null)}><p>This permanently removes the selected vocabulary.</p><div className="modal-actions"><button onClick={() => setConfirmDelete(null)}>Cancel</button><button className="danger" onClick={() => { write(async () => { await db.transaction('rw', db.cards, db.decks, async () => { await db.cards.bulkDelete(confirmDelete); const all = await db.cards.where('deckId').equals(deck.id).sortBy('sortOrder'); await db.cards.bulkPut(all.map((c, i) => ({ ...c, sortOrder: i }))); await db.decks.update(deck.id, { updatedAt: Date.now() }); }); setSelected(new Set()); setConfirmDelete(null); }); }}>Delete rows</button></div></Modal>}
   </>;
 }

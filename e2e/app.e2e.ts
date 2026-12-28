@@ -553,6 +553,65 @@ test('file import with manual mapping, CSV export, rename, search, and bulk dele
   await expect(page.getByText('Your deck is ready for its first words.')).toBeVisible();
 });
 
+test('editor header and column headings stay fixed while card rows scroll', async ({ page }) => {
+  await importVocabulary(page);
+  await editDeck(page);
+  await page.getByLabel('japanese row 1', { exact: true }).evaluate(el => {
+    const data = new DataTransfer();
+    data.setData('text/plain', Array.from({ length: 105 }, (_, index) => `語彙${index + 1}\tWord ${index + 1}\tReading ${index + 1}\tNote ${index + 1}`).join('\n'));
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await expect(page.getByLabel('notes row 100', { exact: true })).toHaveValue('Note 100');
+  await expect(page.locator('html')).toHaveClass(/editor-open/);
+  await expect(page.locator('body')).toHaveCSS('position', 'fixed');
+  const rows = page.getByRole('region', { name: 'Card rows', exact: true });
+  const header = page.locator('.editor-header');
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }, { width: 844, height: 390 }, { width: 320, height: 640 }]) {
+    await page.setViewportSize(viewport);
+    await rows.evaluate(el => { el.scrollTop = 0; el.scrollLeft = 0; });
+    const top = (await header.boundingBox())!.y;
+    const toolbarTop = (await page.locator('.editor-toolbar').boundingBox())!.y;
+    const headingsTop = (await page.locator('.vocab-table th').first().boundingBox())!.y;
+    const bounds = (await rows.boundingBox())!;
+    expect(bounds.height).toBeGreaterThan(90);
+    await page.mouse.move(bounds.x + bounds.width - 4, bounds.y + bounds.height / 2);
+    await page.mouse.wheel(0, 600);
+    await expect.poll(() => rows.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+    expect((await header.boundingBox())!.y).toBe(top);
+    expect((await page.locator('.editor-toolbar').boundingBox())!.y).toBe(toolbarTop);
+    expect(Math.abs((await page.locator('.vocab-table th').first().boundingBox())!.y - headingsTop)).toBeLessThanOrEqual(1);
+    await rows.evaluate(el => { el.scrollLeft = el.scrollWidth; });
+    const column = page.locator('.vocab-table th').nth(5);
+    const cell = page.locator('.vocab-table tbody tr').first().locator('td[data-label="Notes"]');
+    expect(Math.abs((await column.boundingBox())!.x - (await cell.boundingBox())!.x)).toBeLessThan(1);
+    await column.scrollIntoViewIfNeeded();
+    await expect(column).toBeInViewport({ ratio: .99 });
+    const headingBox = (await column.boundingBox())!;
+    expect(headingBox.y).toBeGreaterThanOrEqual(bounds.y - 1);
+    expect(headingBox.x).toBeGreaterThanOrEqual(bounds.x - 1);
+    expect(headingBox.x + headingBox.width).toBeLessThanOrEqual(bounds.x + bounds.width + 1);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(viewport.height);
+    await page.screenshot({ path: `test-results/editor-fixed-${viewport.width}-${test.info().project.name}.png` });
+  }
+  await page.getByRole('button', { name: 'Show next 100 rows (105 total)', exact: true }).click();
+  const headerHeight = (await header.boundingBox())!.height;
+  const columnTop = (await page.locator('.vocab-table th').first().boundingBox())!.y;
+  await page.getByLabel('notes row 105', { exact: true }).fill('Edited after scrolling');
+  expect((await header.boundingBox())!.height).toBe(headerHeight);
+  expect(Math.abs((await page.locator('.vocab-table th').first().boundingBox())!.y - columnTop)).toBeLessThanOrEqual(1);
+  await header.getByRole('heading').click();
+  await expect(header.getByRole('status')).toHaveText('All changes saved');
+  await page.reload();
+  await editDeck(page);
+  await page.getByRole('button', { name: 'Show next 100 rows (105 total)', exact: true }).click();
+  await expect(page.getByLabel('notes row 105', { exact: true })).toHaveValue('Edited after scrolling');
+  await page.getByRole('button', { name: 'Back to decks', exact: true }).click();
+  await expect(page.locator('html')).not.toHaveClass(/editor-open/);
+  await expect(page.locator('html')).toHaveClass(/decks-open/);
+});
+
 test('notes edit, paste, search and persist, and appear only below Romaji on answers', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await importVocabulary(page);
@@ -746,7 +805,8 @@ test.describe('touch navigation', () => {
     await page.getByRole('button', { name: 'Decks', exact: true }).click();
     await editDeck(page);
     await expect(page.locator('html')).not.toHaveClass(/decks-open|study-open|settings-open/);
-    await expect(page.locator('body')).toHaveCSS('position', 'static');
+    await expect(page.locator('html')).toHaveClass(/editor-open/);
+    await expect(page.locator('body')).toHaveCSS('position', 'fixed');
   });
 
   test('left swipes advance and right swipes retrace ordered and random decks', async ({ page, context, browserName }) => {
