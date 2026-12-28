@@ -208,3 +208,11 @@
 - Added a 105-card regression for fixed headers, row/column alignment, portrait/landscape bounds, loading more rows, editing after scrolling, reload persistence, and leaving the editor. Updated README instructions and navigation viewport checks.
 - Validation: TypeScript and production build passed; all 48 Edge/WebKit browser cases passed. After stabilizing the narrow-screen save-status line, all four affected editor/Notes cases passed again. Verified sticky heading geometry and horizontal alignment at desktop, phone, and landscape sizes; 105-row loading/editing/reload persistence; header stability during autosave; viewport-lock transitions; and existing import/study/backup/offline flows. Inspected desktop and phone editor screenshots. Physical iPhone/keyboard hardware testing is not claimed.
 - User approved publication. Commit `1d83a90` deployed successfully in GitHub Actions run `52407979514`. Build and deploy jobs passed; verified the deployed commit, public HTTP 200 response, editor viewport lock, fixed editor header, sticky column headings, and scrollable row pane in the live assets.
+
+
+## Minimal study options menu
+- Removed the separate Direction, Order, and Romaji captions from the study menu. Direction and order rows show only J → E / E → J and Ordered / Random.
+- Romaji now shows its name normally when enabled and crossed out when disabled, with a Show/Hide tooltip rather than visible ON/OFF text. Kept full accessible state labels and toggle semantics.
+- Narrowed the menu while retaining 48-pixel action rows, keyboard operation, saved preferences, and outside-tap/Escape dismissal. Updated README instructions and menu appearance checks.
+- Validation: TypeScript and production build passed; all eight affected Edge/WebKit browser checks passed, including visible state-only menu text, Romaji strikethrough/normal styling, keyboard toggles, preference persistence, dismissal, answer-only Romaji/Notes, and swipe interruption. Inspected the mobile menu screenshot. Physical iPhone testing is not claimed.
+- Public deployment awaits user approval, as required by the original project brief.
