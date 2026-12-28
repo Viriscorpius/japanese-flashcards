@@ -191,3 +191,11 @@
 - Added restrained section/action icons and shortened visible backup actions to Back up and Restore, while preserving descriptive accessible names, file validation, and the existing restore confirmation. Kept one brief local-storage reminder.
 - Validation: TypeScript and production build passed; all six relevant Edge/WebKit browser checks passed. Checked preference persistence, keyboard slider/switch use, light/dark themes, 320/390/1440-pixel layouts, 44-pixel touch targets, backup download/invalid-file handling/confirmed restore, and Notes backup use. Inspected mobile and desktop settings screenshots. Physical iPhone testing is not claimed.
 - User approved publication. Commit `7f9aa59` deployed successfully in GitHub Actions run `52401946118`. Build and deploy jobs passed; verified the deployed commit, public HTTP 200 response, compact Settings page/row styles, Romaji switch, and absence of the removed introductory copy and font-preview block in the live assets.
+
+
+## Stationary Settings viewport
+- Locked Settings, the document/body, and the app to one viewport, matching the Decks screen. The Settings heading and navigation stay in place, with solid safe-area padding and overscroll prevention.
+- Only the controls area scrolls when the screen is too short to display every setting. Kept Backup/Restore and other controls reachable in narrow portrait and landscape layouts; banners reduce the available controls area without creating document scrolling.
+- Remove the Settings viewport lock when navigating away, preserving the fixed Decks/Study screens and normal editor scrolling. Updated README instructions and viewport/navigation regressions.
+- Validation: TypeScript and production build passed; all 10 relevant Edge/WebKit browser cases passed. Verified fixed document/header/navigation bounds at 390×844, 320×640, 844×390, and 1440×900; internal control scrolling on short screens; reachable backup controls; preference persistence; Notes backup use; confirmed restore; and viewport-lock cleanup when entering the editor. Inspected the stationary mobile Settings screenshot. Physical iPhone testing is not claimed.
+- Public deployment awaits user approval, as required by the original project brief.

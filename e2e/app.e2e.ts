@@ -741,6 +741,11 @@ test.describe('touch navigation', () => {
     expect((await deckHeader.boundingBox())!.y).toBe(headerTop);
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await expect(page.locator('html')).not.toHaveClass(/decks-open|study-open/);
+    await expect(page.locator('html')).toHaveClass(/settings-open/);
+    await expect(page.locator('body')).toHaveCSS('position', 'fixed');
+    await page.getByRole('button', { name: 'Decks', exact: true }).click();
+    await editDeck(page);
+    await expect(page.locator('html')).not.toHaveClass(/decks-open|study-open|settings-open/);
     await expect(page.locator('body')).toHaveCSS('position', 'static');
   });
 
@@ -931,6 +936,44 @@ test('compact settings keep preferences accessible, touch-sized, and persistent'
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: `test-results/settings-light-${test.info().project.name}.png`, fullPage: true, animations: 'disabled' });
+});
+
+test.describe('stationary settings', () => {
+  test.use({ hasTouch: true });
+  test('the page and header stay fixed while short screens can scroll the controls', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    const header = page.locator('.settings-header'), grid = page.locator('.settings-grid');
+    await expect(page.locator('html')).toHaveClass(/settings-open/);
+    await expect(page.locator('body')).toHaveCSS('position', 'fixed');
+    for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 640 }, { width: 844, height: 390 }, { width: 1440, height: 900 }]) {
+      await page.setViewportSize(viewport);
+      await grid.evaluate(el => { el.scrollTop = 0; });
+      const top = (await header.boundingBox())!.y;
+      const navigation = (await page.locator('.sidebar').boundingBox())!;
+      const bounds = (await grid.boundingBox())!;
+      await page.mouse.move(bounds.x + bounds.width - 4, bounds.y + bounds.height / 2);
+      await page.mouse.wheel(0, 600);
+      const overflows = await grid.evaluate(el => el.scrollHeight > el.clientHeight);
+      if (overflows) await expect.poll(() => grid.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+      else expect(await grid.evaluate(el => el.scrollTop)).toBe(0);
+      await page.evaluate(() => window.scrollTo(0, 200));
+      expect(await page.evaluate(() => window.scrollY)).toBe(0);
+      expect((await header.boundingBox())!.y).toBe(top);
+      expect((await page.locator('.sidebar').boundingBox())!.y).toBe(navigation.y);
+      expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(viewport.height);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+      const backup = page.getByRole('button', { name: 'Download JSON backup', exact: true });
+      await backup.scrollIntoViewIfNeeded();
+      await expect(backup).toBeInViewport({ ratio: 1 });
+      expect((await header.boundingBox())!.y).toBe(top);
+      await page.getByRole('combobox', { name: 'Theme', exact: true }).scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `test-results/settings-fixed-${viewport.width}-${test.info().project.name}.png` });
+    }
+    await page.getByRole('button', { name: 'Decks', exact: true }).click();
+    await expect(page.locator('html')).not.toHaveClass(/settings-open/);
+    await expect(page.locator('html')).toHaveClass(/decks-open/);
+  });
 });
 
 test('backup download, validation and confirmed restore', async ({ page }) => {

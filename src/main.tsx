@@ -63,6 +63,12 @@ function App() {
     if (deckList.current) deckList.current.scrollTop = deckListScroll.current;
     return () => document.documentElement.classList.remove('decks-open');
   }, [screen]);
+  useLayoutEffect(() => {
+    if (screen !== 'settings') return;
+    document.documentElement.classList.add('settings-open');
+    window.scrollTo(0, 0);
+    return () => document.documentElement.classList.remove('settings-open');
+  }, [screen]);
   useEffect(() => {
     if (screen !== 'decks') return;
     const dismissOutside = (event: PointerEvent) => {
@@ -110,7 +116,7 @@ function App() {
   const visibleById = new Map(visibleDecks.map(deck => [deck.id, deck]));
   const displayedDecks = reorder.order.map(id => visibleById.get(id)!).filter(Boolean);
   const liftedDeck = decks.find(deck => deck.id === reorder.drag?.id);
-  return <div className={`app ${screen === 'study' ? 'studying' : screen === 'decks' ? 'browsing-decks' : ''}`}>
+  return <div className={`app ${screen === 'study' ? 'studying' : screen === 'decks' ? 'browsing-decks' : screen === 'settings' ? 'viewing-settings' : ''}`}>
     <aside className="sidebar"><a href="#" className="brand" onClick={e => { e.preventDefault(); setScreen('decks'); }}><span className="brand-mark" lang="ja">言</span><span>kotoba<span className="brand-sub">JAPANESE FLASHCARDS</span></span></a>
       <nav aria-label="Main navigation">{(['decks', 'study', 'settings'] as const).map(tab => <button key={tab} aria-label={tab[0].toUpperCase() + tab.slice(1)} className={screen === tab || (tab === 'decks' && screen === 'editor') ? 'nav active' : 'nav'} onClick={() => navigate(tab)}><Icon name={tab}/><span>{tab[0].toUpperCase() + tab.slice(1)}</span>{tab === 'decks' && <span className="nav-count">{decks.length}</span>}</button>)}</nav>
       <div className="sidebar-foot"><span className="local-dot"/> Stored on this device</div>
