@@ -215,4 +215,4 @@
 - Romaji now shows its name normally when enabled and crossed out when disabled, with a Show/Hide tooltip rather than visible ON/OFF text. Kept full accessible state labels and toggle semantics.
 - Narrowed the menu while retaining 48-pixel action rows, keyboard operation, saved preferences, and outside-tap/Escape dismissal. Updated README instructions and menu appearance checks.
 - Validation: TypeScript and production build passed; all eight affected Edge/WebKit browser checks passed, including visible state-only menu text, Romaji strikethrough/normal styling, keyboard toggles, preference persistence, dismissal, answer-only Romaji/Notes, and swipe interruption. Inspected the mobile menu screenshot. Physical iPhone testing is not claimed.
-- Public deployment awaits user approval, as required by the original project brief.
+- User approved publication. Commit `84ad2a8` deployed successfully in GitHub Actions run `52411575782`. Build and deploy jobs passed; verified the deployed commit, public HTTP 200 response, state-only study menu rows without duplicate captions, crossed-out Romaji styling, and compact menu width in the live assets.
