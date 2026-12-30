@@ -806,6 +806,121 @@ test('the study add-card form cancels cleanly and saves to an empty deck offline
   await context.setOffline(false);
 });
 
+test('study editing updates the current card and preserves its answer and position', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await importVocabulary(page);
+  await page.locator('.deck-name').click();
+  await toggleStudyOption(page, 'Romaji OFF');
+  const card = page.locator('.flashcard'), position = page.locator('.study-position');
+  const options = page.getByRole('button', { name: 'Study options', exact: true });
+  await page.keyboard.press('ArrowRight');
+  await card.click();
+  await options.click();
+  await page.getByRole('button', { name: 'Edit card', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('heading', { name: 'Edit card', exact: true })).toBeVisible();
+  await expect(dialog.getByLabel('Japanese', { exact: true })).toBeFocused();
+  for (const [field, value] of Object.entries({ Japanese: '傾向', English: 'Trend', Romaji: 'Keikou', Notes: '' })) {
+    await expect(dialog.getByLabel(field, { exact: true })).toHaveValue(value);
+  }
+  const save = dialog.getByRole('button', { name: 'Save changes', exact: true });
+  await dialog.getByLabel('English', { exact: true }).fill('   ');
+  await expect(save).toBeDisabled();
+  for (const [field, value] of Object.entries({ Japanese: '変化', English: 'Change', Romaji: 'Henka', Notes: 'A useful reminder' })) {
+    await dialog.getByLabel(field, { exact: true }).fill(value);
+  }
+  await page.keyboard.press('ArrowRight');
+  await expect(position).toHaveText('2 / 3');
+  await page.screenshot({ path: `test-results/study-edit-${test.info().project.name}.png` });
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(options).toBeFocused();
+  await expect(position).toHaveText('2 / 3');
+  await expect(card).toHaveAccessibleName(/Flashcard, answer, English/);
+  await expect(card.locator('.romaji')).toHaveText('Henka');
+  await expect(card.locator('.card-notes')).toHaveText('A useful reminder');
+  await expect(card).toContainText('Change');
+  await card.click();
+  await expect(card.locator('.card-word')).toHaveText('変化');
+  await expect(card.locator('.romaji,.card-notes')).toHaveCount(0);
+  await page.keyboard.press('ArrowLeft');
+  await expect(card.locator('.card-word')).toHaveText('統計');
+  await page.keyboard.press('ArrowRight');
+  await expect(card.locator('.card-word')).toHaveText('変化');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await options.click();
+  await expect(page.getByRole('button', { name: 'Edit card', exact: true })).toHaveCount(0);
+  await page.reload();
+  await editDeck(page);
+  await expect(page.getByLabel('japanese row 1', { exact: true })).toHaveValue('統計');
+  for (const [field, value] of Object.entries({ japanese: '変化', english: 'Change', romaji: 'Henka', notes: 'A useful reminder' })) {
+    await expect(page.getByLabel(`${field} row 2`, { exact: true })).toHaveValue(value);
+  }
+  await expect(page.getByLabel('japanese row 4', { exact: true })).toHaveCount(0);
+});
+
+test('study editing cancels cleanly and saves offline without reshuffling', async ({ page, context }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await importVocabulary(page);
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await page.reload();
+  await page.locator('.deck-name').click();
+  await toggleStudyOption(page, 'Study direction: Japanese to English');
+  await toggleStudyOption(page, 'Card order: Ordered');
+  const card = page.locator('.flashcard'), position = page.locator('.study-position');
+  const options = page.getByRole('button', { name: 'Study options', exact: true });
+  const words: string[] = [];
+  for (let index = 0; index < 3; index++) {
+    words.push(await card.locator('.card-word').innerText());
+    if (index < 2) await page.keyboard.press('ArrowRight');
+  }
+  await page.keyboard.press('ArrowLeft');
+  await card.click();
+  const answer = await card.locator('.card-word').innerText();
+  const openEdit = async () => {
+    await options.click();
+    await page.getByRole('button', { name: 'Edit card', exact: true }).click();
+  };
+  const dialog = page.getByRole('dialog');
+  for (const escape of [false, true]) {
+    await openEdit();
+    await dialog.getByLabel('English', { exact: true }).fill('Discard this');
+    if (escape) await page.keyboard.press('Escape');
+    else await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(options).toBeFocused();
+    await expect(position).toHaveText('2 / 3');
+    await expect(card.locator('.card-word')).toHaveText(answer);
+    await expect(card).toHaveAccessibleName(/Flashcard, answer, Japanese/);
+  }
+  await openEdit();
+  await expect(dialog.getByLabel('English', { exact: true })).toHaveValue(words[1]);
+  await dialog.getByLabel('English', { exact: true }).fill('Edited offline');
+  await dialog.getByLabel('Notes', { exact: true }).fill('Offline note');
+  await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+  await context.setOffline(true);
+  await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(position).toHaveText('2 / 3');
+  await expect(card).toHaveAccessibleName(/Flashcard, answer, Japanese/);
+  await expect(card.locator('.card-notes')).toHaveText('Offline note');
+  await expect(card).toContainText(answer);
+  await page.keyboard.press('ArrowLeft');
+  await expect(card.locator('.card-word')).toHaveText(words[0]);
+  await page.keyboard.press('ArrowRight');
+  await expect(card.locator('.card-word')).toHaveText('Edited offline');
+  await page.keyboard.press('ArrowRight');
+  await expect(card.locator('.card-word')).toHaveText(words[2]);
+  await page.reload();
+  await editDeck(page);
+  const row = ['Statistics', 'Trend', 'To tackle'].indexOf(words[1]) + 1;
+  await expect(page.getByLabel(`english row ${row}`, { exact: true })).toHaveValue('Edited offline');
+  await expect(page.getByLabel(`notes row ${row}`, { exact: true })).toHaveValue('Offline note');
+  await expect(page.getByLabel('japanese row 4', { exact: true })).toHaveCount(0);
+  await context.setOffline(false);
+});
+
 test('study direction, Romaji, stable random sequence, shortcuts, completion, and restart', async ({ page }) => {
   await importVocabulary(page);
   await page.locator('.deck-name').click();
@@ -859,8 +974,8 @@ test('study options stay in the menu and dismiss without flipping the card', asy
   const panel = page.getByRole('group', { name: 'Study preferences' });
   await expect(panel).toHaveCount(0);
   await trigger.click();
-  await expect(panel.getByRole('button')).toHaveCount(3);
-  await expect(panel.getByRole('button')).toHaveText(['J → E', 'Ordered', 'Romaji']);
+  await expect(panel.getByRole('button')).toHaveCount(4);
+  await expect(panel.getByRole('button')).toHaveText(['J → E', 'Ordered', 'Romaji', 'Edit card']);
   expect((await panel.boundingBox())!.width).toBeLessThanOrEqual(180);
   const romaji = panel.getByRole('button').nth(2);
   await expect(romaji.locator('strong')).toHaveCSS('text-decoration-line', 'line-through');

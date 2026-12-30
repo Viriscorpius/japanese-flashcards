@@ -8,7 +8,7 @@ import { useDeckReorder } from './useDeckReorder';
 import './styles.css';
 
 type Screen = 'decks' | 'editor' | 'study' | 'settings';
-type IconName = 'decks' | 'study' | 'settings' | 'plus' | 'arrow' | 'upload' | 'search' | 'more' | 'close' | 'list' | 'grid' | 'sun' | 'download' | 'trash';
+type IconName = 'decks' | 'study' | 'settings' | 'plus' | 'arrow' | 'upload' | 'search' | 'more' | 'close' | 'list' | 'grid' | 'sun' | 'download' | 'trash' | 'edit';
 function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   const paths: Record<IconName, React.ReactNode> = {
     decks: <><rect x="4" y="5" width="14" height="16" rx="2"/><path d="M8 2h11a2 2 0 0 1 2 2v13M8 10h6M8 14h6"/></>,
@@ -18,6 +18,7 @@ function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
     upload: <><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></>,
     search: <><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></>,
     more: <><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></>,
+    edit: <><path d="m16 3 5 5-12 12-6 1 1-6Z M14 5l5 5"/></>,
     trash: <><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></>,
     sun: <><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5"/></>,
     download: <><path d="M12 3v13m-5-5 5 5 5-5M4 17v4h16v-4"/></>,
@@ -32,8 +33,8 @@ function Modal({ title, children, close, className }: { title: string; children:
   useEffect(() => { const el = ref.current!; el.showModal(); return () => el.close(); }, []);
   return <dialog ref={ref} className={className} onCancel={e => { e.preventDefault(); close(); }} onClick={e => { if (e.target === e.currentTarget) close(); }}><div className="modal-head"><h2>{title}</h2><button className="icon-button" onClick={close} aria-label="Close dialog"><Icon name="close"/></button></div>{children}</dialog>;
 }
-function AddStudyCard({ deck, close, saved }: { deck: Deck; close: () => void; saved: () => void }) {
-  const [values, setValues] = useState({ japanese: '', english: '', romaji: '', notes: '' });
+function StudyCardForm({ deck, card, close, saved }: { deck: Deck; card?: Card; close: () => void; saved: () => void }) {
+  const [values, setValues] = useState({ japanese: card?.japanese ?? '', english: card?.english ?? '', romaji: card?.romaji ?? '', notes: card?.notes ?? '' });
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   const form = useRef<HTMLFormElement>(null);
   useLayoutEffect(() => {
@@ -50,15 +51,22 @@ function AddStudyCard({ deck, close, saved }: { deck: Deck; close: () => void; s
   }, []);
   useEffect(() => { form.current?.querySelector('textarea')?.focus(); }, []);
   const valid = !!values.japanese.trim() && !!values.english.trim();
-  return <Modal title="Add card" className="add-card-dialog" close={busy ? () => {} : close}>
+  return <Modal title={card ? "Edit card" : "Add card"} className="add-card-dialog" close={busy ? () => {} : close}>
     <form ref={form} className="add-card-form" onSubmit={event => {
       event.preventDefault(); if (!valid || busy) return;
       setBusy(true); setError('');
-      void appendCards(deck.id, [values], false).then(saved).catch(error => { setError(error instanceof Error ? error.message : 'Could not add the card. Please try again.'); setBusy(false); });
+      const save = card ? db.transaction('rw', db.cards, db.decks, async () => {
+        const stored = await db.cards.get(card.id);
+        if (!stored || stored.deckId !== deck.id || !await db.decks.get(deck.id)) throw new Error('This card or deck no longer exists.');
+        const now = Date.now();
+        await db.cards.update(card.id, { ...values, updatedAt: now });
+        await db.decks.update(deck.id, { updatedAt: now });
+      }) : appendCards(deck.id, [values], false);
+      void save.then(saved).catch(error => { setError(error instanceof Error ? error.message : 'Could not save the card. Please try again.'); setBusy(false); });
     }}>
       {(['japanese', 'english', 'romaji', 'notes'] as const).map((field, index) => <label key={field}><span>{field[0].toUpperCase() + field.slice(1)}{index < 2 && <span aria-hidden="true"> *</span>}</span><textarea aria-label={field[0].toUpperCase() + field.slice(1)} name={field} autoFocus={index === 0} required={index < 2} rows={field === 'notes' ? 3 : 2} value={values[field]} disabled={busy} onChange={event => setValues(previous => ({ ...previous, [field]: event.target.value }))}/></label>)}
       {error && <p role="alert" className="danger-text">{error}</p>}
-      <div className="modal-actions"><button type="button" onClick={close} disabled={busy}>Cancel</button><button className="primary" type="submit" disabled={!valid || busy}>{busy ? 'Adding…' : 'Add card'}</button></div>
+      <div className="modal-actions"><button type="button" onClick={close} disabled={busy}>Cancel</button><button className="primary" type="submit" disabled={!valid || busy}>{busy ? (card ? 'Saving…' : 'Adding…') : (card ? 'Save changes' : 'Add card')}</button></div>
     </form>
   </Modal>;
 }
@@ -335,13 +343,15 @@ function Study({ deck, decks, choose, settings, updateSettings, back, notify }: 
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const addButton = useRef<HTMLButtonElement>(null);
-  const wasAdding = useRef(false);
-  useEffect(() => {
-    if (wasAdding.current && !adding) addButton.current?.focus();
-    wasAdding.current = adding;
-  }, [adding]);
+  const [editing, setEditing] = useState<Card | null>(null);
+  const previousForm = useRef<'add' | 'edit' | null>(null);
   const session = useRef<{ deck: string | undefined; order: Settings['studyOrder'] } | null>(null);
   const optionsButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const form = adding ? 'add' : editing ? 'edit' : null;
+    if (!form && previousForm.current) (previousForm.current === 'add' ? addButton : optionsButton).current?.focus();
+    previousForm.current = form;
+  }, [adding, editing]);
   const cardElement = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => { if (cardElement.current) cardElement.current.scrollTop = 0; }, [sequence[index]?.id, flipped, settings.studyDirection]);
   useEffect(() => {
@@ -370,17 +380,17 @@ function Study({ deck, decks, choose, settings, updateSettings, back, notify }: 
   const next = () => { setIndex(i => Math.min(sequence.length, i + 1)); setFlipped(false); };
   const cardSwipe = useCardSwipe({
     next, previous, flip: () => setFlipped(f => !f), canGoPrevious: index > 0,
-    resetKey: `${deck?.id}:${index}:${settings.studyDirection}:${settings.studyOrder}:${optionsOpen}:${adding}`,
+    resetKey: `${deck?.id}:${index}:${settings.studyDirection}:${settings.studyOrder}:${optionsOpen}:${adding}:${editing?.id ?? ''}`,
   });
   const complete = sequence.length > 0 && index === sequence.length;
   useEffect(() => { const handler = (e: KeyboardEvent) => {
     const target = e.target as HTMLElement;
-    if (cardSwipe.motion.phase !== 'idle' || optionsOpen || adding || e.altKey || e.ctrlKey || e.metaKey || target.closest('input,textarea,select,dialog,[contenteditable="true"]') || !sequence.length) return;
+    if (cardSwipe.motion.phase !== 'idle' || optionsOpen || adding || editing || e.altKey || e.ctrlKey || e.metaKey || target.closest('input,textarea,select,dialog,[contenteditable="true"]') || !sequence.length) return;
     if (e.code === 'Space' && target.closest('button:not(.flashcard)')) return;
     if (['Space', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
     if (e.code === 'Space' && !complete) setFlipped(f => !f);
     if (e.code === 'ArrowLeft') previous(); if (e.code === 'ArrowRight') next();
-  }; window.addEventListener('keydown', handler); return () => window.removeEventListener('keydown', handler); }, [sequence.length, complete, optionsOpen, adding, cardSwipe.motion.phase]);
+  }; window.addEventListener('keydown', handler); return () => window.removeEventListener('keydown', handler); }, [sequence.length, complete, optionsOpen, adding, editing, cardSwipe.motion.phase]);
   const restart = (random: boolean) => { if (random) { updateSettings({ studyOrder: 'random' }); setSequence(shuffle(sequence)); } setIndex(0); setFlipped(false); };
   if (!deck) return <><header className="compact-head"><div><p className="eyebrow">TAKE A MOMENT</p><h1>Ready when you are.</h1><p className="subtitle">Choose a deck to start studying.</p></div></header><div className="deck-picker">{decks.map(d => <button key={d.id} onClick={() => choose(d)}>{d.name}<Icon name="arrow"/></button>)}{!decks.length && <p>Create or import a deck in the Decks section first.</p>}</div></>;
   const current = sequence[index]; const face = current ? cardFace(current, settings.studyDirection, flipped, settings.showRomaji) : null;
@@ -393,7 +403,7 @@ function Study({ deck, decks, choose, settings, updateSettings, back, notify }: 
     <header className="study-heading">
       <button className="icon-button study-back" aria-label="Back to decks" title="Back to decks" onClick={back}><Icon name="arrow"/></button>
       <div className="study-title"><h1 title={deck.name}>{deck.name}</h1><span className="study-position">{sequence.length ? Math.min(index + 1, sequence.length) : 0} / {sequence.length}</span></div>
-      <button ref={addButton} className="icon-button study-add" aria-label="Add card" title="Add card" aria-haspopup="dialog" onClick={() => { setOptionsOpen(false); setAdding(true); }}><Icon name="plus"/></button>
+      <button ref={addButton} className="icon-button study-add" aria-label="Add card" title="Add card" aria-haspopup="dialog" onClick={() => { setOptionsOpen(false); setEditing(null); setAdding(true); }}><Icon name="plus"/></button>
       {optionsOpen && <button className="study-menu-backdrop" aria-label="Close study options" tabIndex={-1} onClick={() => { setOptionsOpen(false); optionsButton.current?.focus(); }}/>}
       <div className="study-menu">
         <button ref={optionsButton} className="icon-button study-menu-trigger" aria-label="Study options" title="Study options" aria-expanded={optionsOpen} aria-controls="study-preferences" onClick={() => setOptionsOpen(open => !open)}><Icon name="more"/></button>
@@ -401,6 +411,7 @@ function Study({ deck, decks, choose, settings, updateSettings, back, notify }: 
           <button className="study-option" aria-label={`Study direction: ${settings.studyDirection === 'JE' ? 'Japanese to English' : 'English to Japanese'}`} aria-pressed={settings.studyDirection === 'EJ'} onClick={() => { setFlipped(false); updateSettings({ studyDirection: settings.studyDirection === 'JE' ? 'EJ' : 'JE' }); }}><strong>{settings.studyDirection === 'JE' ? 'J → E' : 'E → J'}</strong></button>
           <button className="study-option" aria-label={`Card order: ${settings.studyOrder === 'ordered' ? 'Ordered' : 'Random'}`} aria-pressed={settings.studyOrder === 'random'} onClick={() => updateSettings({ studyOrder: settings.studyOrder === 'ordered' ? 'random' : 'ordered' })}><strong>{settings.studyOrder === 'ordered' ? 'Ordered' : 'Random'}</strong></button>
           <button className="study-option" aria-label={`Romaji ${settings.showRomaji ? 'ON' : 'OFF'}`} aria-pressed={settings.showRomaji} title={settings.showRomaji ? 'Hide Romaji' : 'Show Romaji'} onClick={() => updateSettings({ showRomaji: !settings.showRomaji })}><strong className={settings.showRomaji ? undefined : 'study-romaji-off'}>Romaji</strong></button>
+          {current && <button className="study-option study-edit" aria-haspopup="dialog" onClick={() => { setOptionsOpen(false); setEditing(current); }}><Icon name="edit"/><strong>Edit card</strong></button>}
         </div>}
       </div>
     </header>
@@ -414,7 +425,7 @@ function Study({ deck, decks, choose, settings, updateSettings, back, notify }: 
         </div>
       </div>
     </>}
-    {adding && <AddStudyCard deck={deck} close={() => setAdding(false)} saved={() => { setAdding(false); notify('Card added.'); }}/>}
+    {(adding || editing) && <StudyCardForm key={editing?.id || 'new'} deck={deck} card={editing || undefined} close={() => { setAdding(false); setEditing(null); }} saved={() => { setAdding(false); setEditing(null); notify(editing ? 'Card updated.' : 'Card added.'); }}/>}
   </section>;
 }
 

@@ -192,3 +192,5 @@ html.editor-open body{position:fixed;inset:0}
 .add-card-form textarea{min-height:54px;font-size:16px;resize:vertical}
 .add-card-form .modal-actions{margin-top:4px}
 .add-card-form p{margin:0}
+
+.study-option.study-edit{gap:8px;border-top:1px solid var(--line);border-radius:0;margin-top:4px}
