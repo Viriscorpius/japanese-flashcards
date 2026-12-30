@@ -250,4 +250,4 @@
 - Increased card slide/snap-back duration from 280 ms to 360 ms and softened the initial easing with cubic-bezier(.22,.7,.3,1). Updated the interrupted-transition fallback to match the longer animation.
 - Finger tracking remains direct and frame-scheduled; reduced-motion preferences still settle without an automatic slide.
 - Validation: TypeScript and production build passed; all 12 affected Edge/WebKit touch-navigation cases passed. Verified direct finger tracking, snap-back, ordered/random next/previous navigation, interrupted gestures, menu interruption, reduced motion, scrollable long cards, and fixed study layout. Physical iPhone hardware testing is not claimed.
-- Public deployment awaits user approval, as required by the original project brief.
+- User approved publication. Commit `f19c18d` deployed successfully in GitHub Actions run `52676211577`. Build and deploy jobs passed; verified the deployed commit, public page/script HTTP 200 responses, and the live settling rule using a 360 ms transition with cubic-bezier(.22,.7,.3,1).
