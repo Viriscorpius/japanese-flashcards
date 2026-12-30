@@ -216,3 +216,12 @@
 - Narrowed the menu while retaining 48-pixel action rows, keyboard operation, saved preferences, and outside-tap/Escape dismissal. Updated README instructions and menu appearance checks.
 - Validation: TypeScript and production build passed; all eight affected Edge/WebKit browser checks passed, including visible state-only menu text, Romaji strikethrough/normal styling, keyboard toggles, preference persistence, dismissal, answer-only Romaji/Notes, and swipe interruption. Inspected the mobile menu screenshot. Physical iPhone testing is not claimed.
 - User approved publication. Commit `84ad2a8` deployed successfully in GitHub Actions run `52411575782`. Build and deploy jobs passed; verified the deployed commit, public HTTP 200 response, state-only study menu rows without duplicate captions, crossed-out Romaji styling, and compact menu width in the live assets.
+
+
+## Add a card directly from Study
+- Added a 44-pixel + control beside the Study options menu. It opens a focused form for Japanese and English (required), plus optional Romaji and Notes, and appends the saved card to the current deck.
+- Preserved the current card, position, answer side, and existing random sequence when adding cards. New cards append to the active study sequence; adding from completion makes the new card available without restarting the deck.
+- Cancel/Escape discard the unsaved form and return focus to +. The form pauses study shortcuts and cancels stale swipe work; native keyboard activation of header buttons no longer flips the study card. Failed saves keep the form and its values available for retry.
+- The dialog tracks the available visual viewport, scrolls on short screens, and supports offline saving. Added coverage for ordered/random continuation, validation, optional fields, completion, cancellation/focus, viewport sizes, empty decks, reload persistence, and offline use. Updated README instructions.
+- Validation: TypeScript and production build passed. All 52 Edge/WebKit browser cases passed, including the focused rerun after correcting an innerText/textContent comparison for preserved answers with Notes. Verified required/optional fields, autofocus and focus restoration, ordered/random continuation and history, adding from completion, empty decks, portrait/landscape dialog bounds, offline save/reload, and existing editing/menu/swipe/backup flows. Inspected the phone Add card dialog screenshot. Physical iPhone/keyboard hardware testing is not claimed.
+- Public deployment awaits user approval, as required by the original project brief.

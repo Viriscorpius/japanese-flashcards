@@ -184,3 +184,11 @@ html.editor-open body{position:fixed;inset:0}
 @media(max-width:760px){.editing-cards .toast{bottom:calc(150px + env(safe-area-inset-bottom))}}
 
 .study-option strong.study-romaji-off{color:var(--muted);text-decoration-line:line-through;text-decoration-thickness:2px}
+
+.study-add{position:relative;z-index:21;width:44px;height:44px;flex-shrink:0}
+.add-card-dialog{position:fixed;top:var(--add-card-top,50%);bottom:auto;transform:translateY(-50%);margin-block:0;max-width:min(520px,calc(100vw - 30px));max-height:var(--add-card-height,calc(100dvh - 24px));overflow:auto}
+.add-card-form{display:grid;gap:12px}
+.add-card-form label{gap:6px}
+.add-card-form textarea{min-height:54px;font-size:16px;resize:vertical}
+.add-card-form .modal-actions{margin-top:4px}
+.add-card-form p{margin:0}

@@ -62,7 +62,7 @@ Exported CSV has a UTF-8 BOM for Excel compatibility. Export preserves vocabular
 
 ## Study
 
-The study screen has a small header with a back arrow, deck title, card count, and three-dot **Study options** button at the top right. The flashcard fills the remaining space, with no visible front/back labels, navigation buttons, restart controls, or shortcut hints.
+The study screen has a small header with a back arrow, deck title, card count, a **+ Add card** button, and the three-dot **Study options** button at the top right. Choose **+** to add Japanese and English, with optional Romaji and Notes, directly to the current deck. Saving appends the card while keeping the current study card and answer side; random mode keeps its existing sequence. Cancel or Escape discards the unsaved form. The flashcard fills the remaining space, with no visible front/back labels, navigation buttons, restart controls, or shortcut hints.
 
 While a deck is open, the study viewport stays fixed and does not scroll or pass overscroll to the underlying page. Long sentences can still scroll inside the card. The header and top safe area use a solid background, with no application blur. Returning to Decks restores the previous position in the scrollable deck list.
 

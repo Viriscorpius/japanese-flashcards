@@ -27,11 +27,42 @@ function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   };
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
 }
-function Modal({ title, children, close }: { title: string; children: React.ReactNode; close: () => void }) {
+function Modal({ title, children, close, className }: { title: string; children: React.ReactNode; close: () => void; className?: string }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { const el = ref.current!; el.showModal(); return () => el.close(); }, []);
-  return <dialog ref={ref} onCancel={e => { e.preventDefault(); close(); }} onClick={e => { if (e.target === e.currentTarget) close(); }}><div className="modal-head"><h2>{title}</h2><button className="icon-button" onClick={close} aria-label="Close dialog"><Icon name="close"/></button></div>{children}</dialog>;
+  return <dialog ref={ref} className={className} onCancel={e => { e.preventDefault(); close(); }} onClick={e => { if (e.target === e.currentTarget) close(); }}><div className="modal-head"><h2>{title}</h2><button className="icon-button" onClick={close} aria-label="Close dialog"><Icon name="close"/></button></div>{children}</dialog>;
 }
+function AddStudyCard({ deck, close, saved }: { deck: Deck; close: () => void; saved: () => void }) {
+  const [values, setValues] = useState({ japanese: '', english: '', romaji: '', notes: '' });
+  const [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const form = useRef<HTMLFormElement>(null);
+  useLayoutEffect(() => {
+    const dialog = form.current?.closest('dialog');
+    const viewport = window.visualViewport;
+    const resize = () => {
+      if (!dialog || (viewport && Math.abs(viewport.scale - 1) > .01)) return;
+      const height = viewport?.height ?? window.innerHeight;
+      dialog.style.setProperty('--add-card-height', `${Math.max(120, height - 24)}px`);
+      dialog.style.setProperty('--add-card-top', `${(viewport?.offsetTop ?? 0) + height / 2}px`);
+    };
+    resize(); viewport?.addEventListener('resize', resize); viewport?.addEventListener('scroll', resize); window.addEventListener('resize', resize);
+    return () => { viewport?.removeEventListener('resize', resize); viewport?.removeEventListener('scroll', resize); window.removeEventListener('resize', resize); };
+  }, []);
+  useEffect(() => { form.current?.querySelector('textarea')?.focus(); }, []);
+  const valid = !!values.japanese.trim() && !!values.english.trim();
+  return <Modal title="Add card" className="add-card-dialog" close={busy ? () => {} : close}>
+    <form ref={form} className="add-card-form" onSubmit={event => {
+      event.preventDefault(); if (!valid || busy) return;
+      setBusy(true); setError('');
+      void appendCards(deck.id, [values], false).then(saved).catch(error => { setError(error instanceof Error ? error.message : 'Could not add the card. Please try again.'); setBusy(false); });
+    }}>
+      {(['japanese', 'english', 'romaji', 'notes'] as const).map((field, index) => <label key={field}><span>{field[0].toUpperCase() + field.slice(1)}{index < 2 && <span aria-hidden="true"> *</span>}</span><textarea aria-label={field[0].toUpperCase() + field.slice(1)} name={field} autoFocus={index === 0} required={index < 2} rows={field === 'notes' ? 3 : 2} value={values[field]} disabled={busy} onChange={event => setValues(previous => ({ ...previous, [field]: event.target.value }))}/></label>)}
+      {error && <p role="alert" className="danger-text">{error}</p>}
+      <div className="modal-actions"><button type="button" onClick={close} disabled={busy}>Cancel</button><button className="primary" type="submit" disabled={!valid || busy}>{busy ? 'Adding…' : 'Add card'}</button></div>
+    </form>
+  </Modal>;
+}
+
 function App() {
   const decks = useLiveQuery(() => db.decks.orderBy('sortOrder').toArray(), []) || [];
   const counts = useLiveQuery(async () => { const map: Record<string, number> = {}; await db.cards.each(c => { map[c.deckId] = (map[c.deckId] || 0) + 1; }); return map; }, []) || {};
@@ -178,7 +209,7 @@ function App() {
         </section>
       </>}
       {screen === 'editor' && active && <Editor deck={active} back={() => setScreen('decks')} study={() => navigate('study')} importRows={() => setImporting({ deckId: active.id })} run={run}/>}
-      {screen === 'study' && <Study deck={active} decks={decks} choose={deck => { studyReturnScroll.current = window.scrollY; setActive(deck); }} settings={settings} updateSettings={updateSettings} back={() => setScreen('decks')}/>}
+      {screen === 'study' && <Study deck={active} decks={decks} choose={deck => { studyReturnScroll.current = window.scrollY; setActive(deck); }} settings={settings} updateSettings={updateSettings} notify={setNotice} back={() => setScreen('decks')}/>}
       {screen === 'settings' && <SettingsView settings={settings} update={updateSettings} run={run} notify={setNotice} restored={() => { setActive(null); }}/>}
     </main>
     <span className="sr-only" aria-live="polite" aria-atomic="true">{reorder.announcement}</span>
@@ -298,10 +329,18 @@ function ImportModal({ decks, initial, close, run, done }: { decks: Deck[]; init
   </div></Modal>;
 }
 
-function Study({ deck, decks, choose, settings, updateSettings, back }: { deck: Deck | null; decks: Deck[]; choose: (d: Deck) => void; settings: Settings; updateSettings: (s: Partial<Settings>) => void; back: () => void }) {
+function Study({ deck, decks, choose, settings, updateSettings, back, notify }: { deck: Deck | null; decks: Deck[]; choose: (d: Deck) => void; settings: Settings; updateSettings: (s: Partial<Settings>) => void; back: () => void; notify: (message: string) => void }) {
   const cards = useLiveQuery<Card[]>(() => deck ? db.cards.where('deckId').equals(deck.id).sortBy('sortOrder') : Promise.resolve([] as Card[]), [deck?.id]);
   const [sequence, setSequence] = useState<Card[]>([]); const [index, setIndex] = useState(0); const [flipped, setFlipped] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const wasAdding = useRef(false);
+  useEffect(() => {
+    if (wasAdding.current && !adding) addButton.current?.focus();
+    wasAdding.current = adding;
+  }, [adding]);
+  const session = useRef<{ deck: string | undefined; order: Settings['studyOrder'] } | null>(null);
   const optionsButton = useRef<HTMLButtonElement>(null);
   const cardElement = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => { if (cardElement.current) cardElement.current.scrollTop = 0; }, [sequence[index]?.id, flipped, settings.studyDirection]);
@@ -311,22 +350,37 @@ function Study({ deck, decks, choose, settings, updateSettings, back }: { deck: 
     document.addEventListener('keydown', dismiss);
     return () => document.removeEventListener('keydown', dismiss);
   }, [optionsOpen]);
-  useLayoutEffect(() => { if (!cards) return; const valid = cards.filter(c => c.japanese.trim() && c.english.trim()); setSequence(settings.studyOrder === 'random' ? shuffle(valid) : valid); setIndex(0); setFlipped(false); }, [cards, settings.studyOrder]);
+  useLayoutEffect(() => {
+    if (!cards) return;
+    const valid = cards.filter(card => card.japanese.trim() && card.english.trim());
+    const reset = session.current?.deck !== deck?.id || session.current?.order !== settings.studyOrder;
+    session.current = { deck: deck?.id, order: settings.studyOrder };
+    if (reset) { setSequence(settings.studyOrder === 'random' ? shuffle(valid) : valid); setIndex(0); setFlipped(false); return; }
+    const currentId = sequence[index]?.id;
+    const byId = new Map(valid.map(card => [card.id, card]));
+    const known = new Set(sequence.map(card => card.id));
+    const next = settings.studyOrder === 'ordered' ? valid : [...sequence.filter(card => byId.has(card.id)).map(card => byId.get(card.id)!), ...shuffle(valid.filter(card => !known.has(card.id)))];
+    setSequence(next);
+    const position = currentId ? next.findIndex(card => card.id === currentId) : -1;
+    setIndex(position >= 0 ? position : Math.min(index, next.length));
+    if (position < 0) setFlipped(false);
+  }, [cards, settings.studyOrder, deck?.id]);
   useLayoutEffect(() => setFlipped(false), [settings.studyDirection]);
   const previous = () => { setIndex(i => Math.max(0, i - 1)); setFlipped(false); };
   const next = () => { setIndex(i => Math.min(sequence.length, i + 1)); setFlipped(false); };
   const cardSwipe = useCardSwipe({
     next, previous, flip: () => setFlipped(f => !f), canGoPrevious: index > 0,
-    resetKey: `${deck?.id}:${index}:${settings.studyDirection}:${settings.studyOrder}:${optionsOpen}`,
+    resetKey: `${deck?.id}:${index}:${settings.studyDirection}:${settings.studyOrder}:${optionsOpen}:${adding}`,
   });
   const complete = sequence.length > 0 && index === sequence.length;
   useEffect(() => { const handler = (e: KeyboardEvent) => {
     const target = e.target as HTMLElement;
-    if (cardSwipe.motion.phase !== 'idle' || optionsOpen || e.altKey || e.ctrlKey || e.metaKey || target.closest('input,textarea,select,dialog,[contenteditable="true"]') || !sequence.length) return;
+    if (cardSwipe.motion.phase !== 'idle' || optionsOpen || adding || e.altKey || e.ctrlKey || e.metaKey || target.closest('input,textarea,select,dialog,[contenteditable="true"]') || !sequence.length) return;
+    if (e.code === 'Space' && target.closest('button:not(.flashcard)')) return;
     if (['Space', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
     if (e.code === 'Space' && !complete) setFlipped(f => !f);
     if (e.code === 'ArrowLeft') previous(); if (e.code === 'ArrowRight') next();
-  }; window.addEventListener('keydown', handler); return () => window.removeEventListener('keydown', handler); }, [sequence.length, complete, optionsOpen, cardSwipe.motion.phase]);
+  }; window.addEventListener('keydown', handler); return () => window.removeEventListener('keydown', handler); }, [sequence.length, complete, optionsOpen, adding, cardSwipe.motion.phase]);
   const restart = (random: boolean) => { if (random) { updateSettings({ studyOrder: 'random' }); setSequence(shuffle(sequence)); } setIndex(0); setFlipped(false); };
   if (!deck) return <><header className="compact-head"><div><p className="eyebrow">TAKE A MOMENT</p><h1>Ready when you are.</h1><p className="subtitle">Choose a deck to start studying.</p></div></header><div className="deck-picker">{decks.map(d => <button key={d.id} onClick={() => choose(d)}>{d.name}<Icon name="arrow"/></button>)}{!decks.length && <p>Create or import a deck in the Decks section first.</p>}</div></>;
   const current = sequence[index]; const face = current ? cardFace(current, settings.studyDirection, flipped, settings.showRomaji) : null;
@@ -339,6 +393,7 @@ function Study({ deck, decks, choose, settings, updateSettings, back }: { deck: 
     <header className="study-heading">
       <button className="icon-button study-back" aria-label="Back to decks" title="Back to decks" onClick={back}><Icon name="arrow"/></button>
       <div className="study-title"><h1 title={deck.name}>{deck.name}</h1><span className="study-position">{sequence.length ? Math.min(index + 1, sequence.length) : 0} / {sequence.length}</span></div>
+      <button ref={addButton} className="icon-button study-add" aria-label="Add card" title="Add card" aria-haspopup="dialog" onClick={() => { setOptionsOpen(false); setAdding(true); }}><Icon name="plus"/></button>
       {optionsOpen && <button className="study-menu-backdrop" aria-label="Close study options" tabIndex={-1} onClick={() => { setOptionsOpen(false); optionsButton.current?.focus(); }}/>}
       <div className="study-menu">
         <button ref={optionsButton} className="icon-button study-menu-trigger" aria-label="Study options" title="Study options" aria-expanded={optionsOpen} aria-controls="study-preferences" onClick={() => setOptionsOpen(open => !open)}><Icon name="more"/></button>
@@ -359,6 +414,7 @@ function Study({ deck, decks, choose, settings, updateSettings, back }: { deck: 
         </div>
       </div>
     </>}
+    {adding && <AddStudyCard deck={deck} close={() => setAdding(false)} saved={() => { setAdding(false); notify('Card added.'); }}/>}
   </section>;
 }
 

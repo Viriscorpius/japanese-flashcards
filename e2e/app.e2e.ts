@@ -677,6 +677,135 @@ test('notes edit, paste, search and persist, and appear only below Romaji on ans
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
 });
 
+test('the study plus adds cards without losing the current card or shuffled sequence', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await importVocabulary(page);
+  await page.locator('.deck-name').click();
+  const card = page.locator('.flashcard'), add = page.getByRole('button', { name: 'Add card', exact: true });
+  const position = page.locator('.study-position');
+  for (const random of [false, true]) {
+    if (random) await toggleStudyOption(page, 'Card order: Ordered');
+    const total = random ? 4 : 3;
+    const sequence: string[] = [];
+    for (let index = 0; index < total; index++) {
+      sequence.push(await card.locator('.card-word').innerText());
+      if (index < total - 1) await page.keyboard.press('ArrowRight');
+    }
+    for (let index = total - 1; index > 1; index--) await page.keyboard.press('ArrowLeft');
+    await card.click();
+    const answer = await card.locator('.card-word').innerText();
+    await expect(position).toHaveText(`2 / ${total}`);
+    await page.getByRole('button', { name: 'Study options', exact: true }).click();
+    const addBox = (await add.boundingBox())!, menuBox = (await page.getByRole('button', { name: 'Study options', exact: true }).boundingBox())!;
+    expect(addBox.width).toBe(44); expect(addBox.x).toBeLessThan(menuBox.x);
+    await add.click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('heading', { name: 'Add card', exact: true })).toBeVisible();
+    await expect(dialog.getByLabel('Japanese', { exact: true })).toBeFocused();
+    await expect(page.getByRole('group', { name: 'Study preferences' })).toHaveCount(0);
+    const submit = dialog.getByRole('button', { name: 'Add card', exact: true });
+    await expect(submit).toBeDisabled();
+    await dialog.getByLabel('Japanese', { exact: true }).fill('   ');
+    await dialog.getByLabel('English', { exact: true }).fill('Temporary');
+    await expect(submit).toBeDisabled();
+    const japanese = random ? '追加語二' : '追加語一';
+    await dialog.getByLabel('Japanese', { exact: true }).fill(japanese);
+    await dialog.getByLabel('English', { exact: true }).fill(random ? 'Another addition' : 'Added word');
+    await page.keyboard.press('ArrowRight');
+    await expect(position).toHaveText(`2 / ${total}`);
+    if (!random) {
+      await dialog.getByLabel('Romaji', { exact: true }).fill('Tsuikago');
+      await dialog.getByLabel('Notes', { exact: true }).fill('Quick reminder');
+      await page.screenshot({ path: `test-results/study-add-${test.info().project.name}.png` });
+    }
+    await submit.click();
+    await expect(dialog).toHaveCount(0);
+    await expect(position).toHaveText(`2 / ${total + 1}`);
+    await expect(card).toHaveAttribute('aria-label', /Flashcard, answer,/);
+    await expect(card.locator('.card-word')).toHaveText(answer, { useInnerText: true });
+    await card.click();
+    await page.keyboard.press('ArrowLeft');
+    await expect(card.locator('.card-word')).toHaveText(sequence[0]);
+    for (let index = 1; index < total; index++) {
+      await page.keyboard.press('ArrowRight');
+      await expect(card.locator('.card-word')).toHaveText(sequence[index]);
+    }
+    await page.keyboard.press('ArrowRight');
+    await expect(card.locator('.card-word')).toHaveText(japanese);
+    if (!random) {
+      await card.click();
+      await expect(card.locator('.card-notes')).toHaveText('Quick reminder');
+    }
+  }
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('heading', { name: 'You’ve reached the end.', exact: true })).toBeVisible();
+  await add.focus(); await page.keyboard.press('Space');
+  const completedDialog = page.getByRole('dialog');
+  await expect(completedDialog).toBeVisible();
+  await completedDialog.getByLabel('Japanese', { exact: true }).fill('追加語三');
+  await completedDialog.getByLabel('English', { exact: true }).fill('From completion');
+  await completedDialog.getByRole('button', { name: 'Add card', exact: true }).click();
+  await expect(position).toHaveText('6 / 6');
+  await expect(card.locator('.card-word')).toHaveText('追加語三');
+  await page.reload();
+  await editDeck(page);
+  await expect(page.getByLabel('japanese row 4', { exact: true })).toHaveValue('追加語一');
+  await expect(page.getByLabel('romaji row 4', { exact: true })).toHaveValue('Tsuikago');
+  await expect(page.getByLabel('notes row 4', { exact: true })).toHaveValue('Quick reminder');
+  await expect(page.getByLabel('japanese row 5', { exact: true })).toHaveValue('追加語二');
+  await expect(page.getByLabel('notes row 5', { exact: true })).toHaveValue('');
+  await expect(page.getByLabel('japanese row 6', { exact: true })).toHaveValue('追加語三');
+});
+
+test('the study add-card form cancels cleanly and saves to an empty deck offline', async ({ page, context }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await deckAction(page, 'New deck');
+  await page.getByRole('dialog').getByLabel('Deck name').fill('Empty deck');
+  await page.getByRole('dialog').getByRole('button', { name: 'Create deck', exact: true }).click();
+  await page.getByRole('button', { name: 'Empty deck', exact: true }).click();
+  const add = page.getByRole('button', { name: 'Add card', exact: true });
+  await add.focus(); await page.keyboard.press('Space');
+  let dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel('Japanese', { exact: true }).fill('Cancelled');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(add).toBeFocused();
+  await add.click();
+  await dialog.getByLabel('English', { exact: true }).fill('Cancelled');
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(page.locator('.study-position')).toHaveText('0 / 0');
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await page.reload();
+  await page.getByRole('button', { name: 'Empty deck', exact: true }).click();
+  await add.click();
+  for (const viewport of [{ width: 844, height: 390 }, { width: 320, height: 640 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    await expect.poll(async () => {
+      const box = (await dialog.boundingBox())!;
+      return box.y >= 0 && box.y + box.height <= viewport.height;
+    }).toBe(true);
+    await dialog.getByRole('button', { name: 'Add card', exact: true }).scrollIntoViewIfNeeded();
+    await expect(dialog.getByRole('button', { name: 'Add card', exact: true })).toBeInViewport({ ratio: .99 });
+  }
+  await dialog.getByLabel('Japanese', { exact: true }).fill('言葉');
+  await dialog.getByLabel('English', { exact: true }).fill('Words');
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+  await context.setOffline(true);
+  await dialog.getByRole('button', { name: 'Add card', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('.study-position')).toHaveText('1 / 1');
+  await expect(page.locator('.flashcard')).toContainText('言葉');
+  await page.reload();
+  await editDeck(page, 'Empty deck');
+  await expect(page.getByLabel('japanese row 1', { exact: true })).toHaveValue('言葉');
+  await expect(page.getByLabel('english row 1', { exact: true })).toHaveValue('Words');
+  await expect(page.getByLabel('japanese row 2', { exact: true })).toHaveCount(0);
+  await context.setOffline(false);
+});
+
 test('study direction, Romaji, stable random sequence, shortcuts, completion, and restart', async ({ page }) => {
   await importVocabulary(page);
   await page.locator('.deck-name').click();
