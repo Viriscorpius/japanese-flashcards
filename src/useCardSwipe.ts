@@ -10,7 +10,7 @@ interface Options {
   resetKey: string;
 }
 interface Gesture { id: number; x: number; y: number; vertical: boolean }
-const DURATION = 280;
+const DURATION = 360;
 export const CARD_GAP = 16;
 
 export function useCardSwipe(options: Options) {
