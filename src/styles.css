@@ -194,3 +194,20 @@ html.editor-open body{position:fixed;inset:0}
 .add-card-form p{margin:0}
 
 .study-option.study-edit{gap:8px;border-top:1px solid var(--line);border-radius:0;margin-top:4px}
+
+.third-side-form{border-top:1px solid var(--line);padding-top:6px;min-width:0}
+.third-side-form summary{padding:8px 0;font-weight:600}
+.third-side-form[open]{display:grid;gap:12px}
+.third-side-form summary span{font-weight:400;font-size:12px;margin-left:6px}
+.third-side-form input[type=file]{max-width:100%;font-size:14px}
+.third-side-form small{font-size:12px;line-height:1.5}
+.third-side-picture{display:grid;gap:8px;justify-items:start}
+.third-side-picture img{max-width:100%;max-height:180px;object-fit:contain;border-radius:6px}
+.card-side-label{font-size:12px;color:var(--muted);align-self:center;flex-shrink:0;margin-bottom:8px}
+.card-third{display:flex;flex-direction:column;align-items:center;gap:18px;width:100%;margin:auto 0;flex-shrink:0}
+.third-side-text{font-size:clamp(20px,4vmin,30px);line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere;width:100%}
+.card-picture{display:block;max-width:100%;max-height:50dvh;object-fit:contain;border-radius:6px;user-select:none;-webkit-user-drag:none}
+.picture-dot{width:6px;height:6px;border-radius:50%;background:var(--green);display:inline-block}
+.editor-page .vocab-table{min-width:1080px}
+.editor-page .vocab-table th:last-child{width:144px}
+.third-side-form summary::before{content:'›';display:inline-block;margin-right:8px;font-size:20px;line-height:1;transition:transform .15s}.third-side-form[open]>summary::before{transform:rotate(90deg)}

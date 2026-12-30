@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { createRoot } from 'react-dom/client';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useRegisterSW } from 'virtual:pwa-register/react';
-import { db, defaults, uid, reorderDecks, createDeck, deleteDeck, duplicateDeck, appendCards, parseTable, detectColumns, mapRows, shuffle, cardFace, exportDeck, exportBackup, restoreBackup, validateBackup, download, type Deck, type Card, type Settings, type Backup } from './model';
+import { db, defaults, uid, hasThirdSide, nextCardSide, validCardImage, type CardSide, reorderDecks, createDeck, deleteDeck, duplicateDeck, appendCards, parseTable, detectColumns, mapRows, shuffle, cardFace, exportDeck, exportBackup, restoreBackup, validateBackup, download, type Deck, type Card, type Settings, type Backup } from './model';
 import { useCardSwipe } from './useCardSwipe';
 import { useDeckReorder } from './useDeckReorder';
 import './styles.css';
@@ -34,9 +34,25 @@ function Modal({ title, children, close, className }: { title: string; children:
   return <dialog ref={ref} className={className} onCancel={e => { e.preventDefault(); close(); }} onClick={e => { if (e.target === e.currentTarget) close(); }}><div className="modal-head"><h2>{title}</h2><button className="icon-button" onClick={close} aria-label="Close dialog"><Icon name="close"/></button></div>{children}</dialog>;
 }
 function StudyCardForm({ deck, card, close, saved }: { deck: Deck; card?: Card; close: () => void; saved: () => void }) {
-  const [values, setValues] = useState({ japanese: card?.japanese ?? '', english: card?.english ?? '', romaji: card?.romaji ?? '', notes: card?.notes ?? '' });
+  const [values, setValues] = useState({ japanese: card?.japanese ?? '', english: card?.english ?? '', romaji: card?.romaji ?? '', notes: card?.notes ?? '', side3: card?.side3 ?? '', side3Image: card?.side3Image ?? '' });
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   const form = useRef<HTMLFormElement>(null);
+  const [readingImage, setReadingImage] = useState(false);
+  const [thirdOpen, setThirdOpen] = useState(hasThirdSide(card));
+  const imageRead = useRef(0);
+  useEffect(() => () => { imageRead.current++; }, []);
+  const chooseImage = async (file: File) => {
+    const request = ++imageRead.current;
+    setReadingImage(true); setError('');
+    try {
+      if (!['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(file.type) || file.size > 3_000_000) throw new Error('Choose a PNG, JPEG, WebP, or GIF picture under 3 MB.');
+      const data = await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(new Error('Could not read this picture.')); reader.readAsDataURL(file); });
+      if (!validCardImage(data)) throw new Error('Could not read this picture.');
+      await new Promise<void>((resolve, reject) => { const image = new Image(); image.onload = () => resolve(); image.onerror = () => reject(new Error('This picture could not be opened.')); image.src = data; });
+      if (imageRead.current === request) setValues(previous => ({ ...previous, side3Image: data }));
+    } catch (error) { if (imageRead.current === request) setError(error instanceof Error ? error.message : 'Could not read this picture.'); }
+    finally { if (imageRead.current === request) setReadingImage(false); }
+  };
   useLayoutEffect(() => {
     const dialog = form.current?.closest('dialog');
     const viewport = window.visualViewport;
@@ -50,7 +66,7 @@ function StudyCardForm({ deck, card, close, saved }: { deck: Deck; card?: Card; 
     return () => { viewport?.removeEventListener('resize', resize); viewport?.removeEventListener('scroll', resize); window.removeEventListener('resize', resize); };
   }, []);
   useEffect(() => { form.current?.querySelector('textarea')?.focus(); }, []);
-  const valid = !!values.japanese.trim() && !!values.english.trim();
+  const valid = !!values.japanese.trim() && !!values.english.trim() && !readingImage;
   return <Modal title={card ? "Edit card" : "Add card"} className="add-card-dialog" close={busy ? () => {} : close}>
     <form ref={form} className="add-card-form" onSubmit={event => {
       event.preventDefault(); if (!valid || busy) return;
@@ -64,7 +80,15 @@ function StudyCardForm({ deck, card, close, saved }: { deck: Deck; card?: Card; 
       }) : appendCards(deck.id, [values], false);
       void save.then(saved).catch(error => { setError(error instanceof Error ? error.message : 'Could not save the card. Please try again.'); setBusy(false); });
     }}>
-      {(['japanese', 'english', 'romaji', 'notes'] as const).map((field, index) => <label key={field}><span>{field[0].toUpperCase() + field.slice(1)}{index < 2 && <span aria-hidden="true"> *</span>}</span><textarea aria-label={field[0].toUpperCase() + field.slice(1)} name={field} autoFocus={index === 0} required={index < 2} rows={field === 'notes' ? 3 : 2} value={values[field]} disabled={busy} onChange={event => setValues(previous => ({ ...previous, [field]: event.target.value }))}/></label>)}
+      {(['japanese', 'english', 'romaji', 'notes'] as const).map((field, index) => <label key={field}><span>{index < 2 ? `Side ${index + 1} · ${field[0].toUpperCase() + field.slice(1)}` : field[0].toUpperCase() + field.slice(1)}{index < 2 && <span aria-hidden="true"> *</span>}</span><textarea aria-label={field[0].toUpperCase() + field.slice(1)} name={field} autoFocus={index === 0} required={index < 2} rows={field === 'notes' ? 3 : 2} value={values[field]} disabled={busy} onChange={event => setValues(previous => ({ ...previous, [field]: event.target.value }))}/></label>)}
+      <details className="third-side-form" open={thirdOpen} onToggle={event => setThirdOpen(event.currentTarget.open)}>
+        <summary>Side 3 <span className="muted">optional</span></summary>
+        <label>Text<textarea aria-label="Side 3" value={values.side3} disabled={busy} rows={3} onChange={event => setValues(previous => ({ ...previous, side3: event.target.value }))}/></label>
+        <label>Picture<input aria-label="Side 3 picture" type="file" accept="image/png,image/jpeg,image/webp,image/gif" disabled={busy || readingImage} onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void chooseImage(file); }}/></label>
+        {readingImage && <small role="status">Reading picture…</small>}
+        {values.side3Image && <div className="third-side-picture"><img src={values.side3Image} alt="Side 3 preview"/><button type="button" disabled={busy} onClick={() => setValues(previous => ({ ...previous, side3Image: '' }))}>Remove picture</button></div>}
+        <small className="muted">Pictures stay on this device and are included in JSON backups, not CSV. Up to 3 MB.</small>
+      </details>
       {error && <p role="alert" className="danger-text">{error}</p>}
       <div className="modal-actions"><button type="button" onClick={close} disabled={busy}>Cancel</button><button className="primary" type="submit" disabled={!valid || busy}>{busy ? (card ? 'Saving…' : 'Adding…') : (card ? 'Save changes' : 'Add card')}</button></div>
     </form>
@@ -210,7 +234,7 @@ function App() {
         </header>
         <section ref={deckList} className="collection" aria-label="Deck list" aria-busy={reorder.saving} onScroll={event => { deckListScroll.current = event.currentTarget.scrollTop; }}>
           {!decks.length ? <div className="empty"><p>No decks yet.</p></div> : <div className={`deck-grid ${deckView === 'list' ? 'deck-list' : ''}`}>{displayedDecks.map(deck => <article className={`deck${reorder.drag?.id === deck.id ? ' drag-source deck-drop-target' : ''}`} data-deck-id={deck.id} key={deck.id}>
-            <details className="deck-menu"><summary aria-label={`Options for ${deck.name}`}><Icon name="more"/></summary><div className="menu-content" onClick={event => { if (event.target instanceof Element && event.target.closest('button')) { const menu = event.currentTarget.closest('details'); if (menu) menu.open = false; } }}><button onClick={() => open('editor', deck)}>Edit</button><button onClick={() => setNameModal({ deck, name: deck.name })}>Rename</button><button onClick={() => void run(async () => { await duplicateDeck(deck); setNotice('Deck duplicated.'); })}>Duplicate</button><button onClick={() => setImporting({ deckId: deck.id })}>Import into deck</button><button onClick={() => void run(() => exportDeck(deck))}>Export CSV</button><button className="danger-text" onClick={() => setDeleteTarget(deck)}>Delete deck</button></div></details>
+            <details className="deck-menu"><summary aria-label={`Options for ${deck.name}`}><Icon name="more"/></summary><div className="menu-content" onClick={event => { if (event.target instanceof Element && event.target.closest('button')) { const menu = event.currentTarget.closest('details'); if (menu) menu.open = false; } }}><button onClick={() => open('editor', deck)}>Edit</button><button onClick={() => setNameModal({ deck, name: deck.name })}>Rename</button><button onClick={() => void run(async () => { await duplicateDeck(deck); setNotice('Deck duplicated.'); })}>Duplicate</button><button onClick={() => setImporting({ deckId: deck.id })}>Import into deck</button><button onClick={() => void run(async () => { await exportDeck(deck); if (await db.cards.where('deckId').equals(deck.id).filter(card => !!card.side3Image).count()) setNotice('CSV includes text only. Use a JSON backup to keep pictures.'); })}>Export CSV</button><button className="danger-text" onClick={() => setDeleteTarget(deck)}>Delete deck</button></div></details>
             <h3><button className="deck-name" aria-description="Hold and drag to reorder. On a keyboard, use Alt and the up or down arrow." aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" onKeyDown={event => reorder.keyDown(event, deck.id)} onClick={() => open('study', deck)}>{deck.name}</button></h3><p className="deck-count">{(counts[deck.id] || 0).toLocaleString()} cards</p>
           </article>)}</div>}
           {decks.length > 0 && !decks.some(d => d.name.toLowerCase().includes(search.toLowerCase())) && <p className="muted">No decks match your search.</p>}
@@ -229,8 +253,9 @@ function App() {
 }
 
 type Run = (work: () => Promise<unknown>) => Promise<void>;
-type Field = 'japanese' | 'english' | 'romaji' | 'notes';
-const fields: Field[] = ['japanese', 'english', 'romaji', 'notes'];
+type Field = 'japanese' | 'english' | 'romaji' | 'notes' | 'side3';
+const fields: Field[] = ['japanese', 'english', 'romaji', 'notes', 'side3'];
+const fieldLabel = (field: Field) => field === 'side3' ? 'Side 3' : field[0].toUpperCase() + field.slice(1);
 function Cell({ value, label, commit, paste, pending }: { value: string; label: string; commit: (s: string) => Promise<void>; paste: (s: string) => void; pending: (saving: boolean) => void }) {
   const [text, setText] = useState(value);
   const latest = useRef(value);
@@ -274,6 +299,7 @@ function Cell({ value, label, commit, paste, pending }: { value: string; label: 
 }
 function Editor({ deck, back, study, importRows, run }: { deck: Deck; back: () => void; study: () => void; importRows: () => void; run: Run }) {
   const cards = useLiveQuery(() => db.cards.where('deckId').equals(deck.id).sortBy('sortOrder'), [deck.id]) || [];
+  const [editing, setEditing] = useState<Card | null>(null);
   const [query, setQuery] = useState(''); const [selected, setSelected] = useState<Set<string>>(new Set());
   const [status, setStatus] = useState('All changes saved'); const [limit, setLimit] = useState(100);
   const [pendingCells, setPendingCells] = useState<Set<string>>(new Set());
@@ -300,11 +326,12 @@ function Editor({ deck, back, study, importRows, run }: { deck: Deck; back: () =
       <div className="head-actions"><button aria-label="Import" onClick={importRows}><Icon name="upload"/><span className="editor-control-text">Import</span></button><button className="primary" aria-label="Study deck" onClick={study}><Icon name="study"/><span className="editor-control-text">Study</span></button></div>
     </header>
     <div className="editor-toolbar"><label className="search"><Icon name="search"/><input placeholder="Search vocabulary…" aria-label="Search vocabulary" value={query} onChange={e => { setQuery(e.target.value); setLimit(100); }}/></label><div className="head-actions">{selected.size > 0 && <button className="danger-text" aria-label={`Delete selected (${selected.size})`} onClick={() => setConfirmDelete([...selected])}><Icon name="trash"/><span>{selected.size}</span></button>}<button aria-label="Add row" onClick={add}><Icon name="plus"/><span className="editor-control-text">Add row</span></button></div></div>
-    <div className="table-wrap" role="region" aria-label="Card rows" tabIndex={0}><table className="vocab-table"><thead><tr><th><input aria-label="Select visible rows" type="checkbox" checked={visible.length > 0 && visible.every(c => selected.has(c.id))} onChange={e => setSelected(prev => { const next = new Set(prev); visible.forEach(c => e.target.checked ? next.add(c.id) : next.delete(c.id)); return next; })}/></th><th>No.</th><th>Japanese <span>*</span></th><th>English <span>*</span></th><th>Romaji <span>optional</span></th><th>Notes <span>optional</span></th><th>Order / delete</th></tr></thead><tbody>{visible.map(card => <tr key={card.id} data-card-id={card.id} className={!card.japanese.trim() || !card.english.trim() ? 'incomplete' : ''}><td><input aria-label={`Select row ${card.sortOrder + 1}`} type="checkbox" checked={selected.has(card.id)} onChange={e => setSelected(prev => { const next = new Set(prev); if (e.target.checked) next.add(card.id); else next.delete(card.id); return next; })}/></td><td className="row-number">{cards.indexOf(card) + 1}</td>{fields.map(field => <td key={field} data-label={field[0].toUpperCase() + field.slice(1)}><Cell pending={saving => setPendingCells(previous => { const key = `${card.id}:${field}`; if (previous.has(key) === saving) return previous; const next = new Set(previous); if (saving) next.add(key); else next.delete(key); return next; })} value={card[field] || ''} label={`${field} row ${cards.indexOf(card) + 1}`} commit={text => write(async () => { await db.transaction('rw', db.cards, db.decks, async () => { await db.cards.update(card.id, { [field]: text, updatedAt: Date.now() }); await db.decks.update(deck.id, { updatedAt: Date.now() }); }); })} paste={raw => paste(card, field, raw)}/></td>)}<td className="row-actions"><button aria-label={`Move row ${cards.indexOf(card) + 1} up`} disabled={cards[0]?.id === card.id} onClick={() => move(card, -1)}>↑</button><button aria-label={`Move row ${cards.indexOf(card) + 1} down`} disabled={cards.at(-1)?.id === card.id} onClick={() => move(card, 1)}>↓</button><button aria-label={`Delete row ${cards.indexOf(card) + 1}`} onClick={() => setConfirmDelete([card.id])}>×</button></td></tr>)}</tbody></table></div>
+    <div className="table-wrap" role="region" aria-label="Card rows" tabIndex={0}><table className="vocab-table"><thead><tr><th><input aria-label="Select visible rows" type="checkbox" checked={visible.length > 0 && visible.every(c => selected.has(c.id))} onChange={e => setSelected(prev => { const next = new Set(prev); visible.forEach(c => e.target.checked ? next.add(c.id) : next.delete(c.id)); return next; })}/></th><th>No.</th><th>Side 1 · Japanese <span>*</span></th><th>Side 2 · English <span>*</span></th><th>Romaji <span>optional</span></th><th>Notes <span>optional</span></th><th>Side 3 <span>optional</span></th><th>Order / delete</th></tr></thead><tbody>{visible.map(card => <tr key={card.id} data-card-id={card.id} className={!card.japanese.trim() || !card.english.trim() ? 'incomplete' : ''}><td><input aria-label={`Select row ${card.sortOrder + 1}`} type="checkbox" checked={selected.has(card.id)} onChange={e => setSelected(prev => { const next = new Set(prev); if (e.target.checked) next.add(card.id); else next.delete(card.id); return next; })}/></td><td className="row-number">{cards.indexOf(card) + 1}</td>{fields.map(field => <td key={field} data-label={fieldLabel(field)}><Cell pending={saving => setPendingCells(previous => { const key = `${card.id}:${field}`; if (previous.has(key) === saving) return previous; const next = new Set(previous); if (saving) next.add(key); else next.delete(key); return next; })} value={card[field] || ''} label={`${field} row ${cards.indexOf(card) + 1}`} commit={text => write(async () => { await db.transaction('rw', db.cards, db.decks, async () => { await db.cards.update(card.id, { [field]: text, updatedAt: Date.now() }); await db.decks.update(deck.id, { updatedAt: Date.now() }); }); })} paste={raw => paste(card, field, raw)}/></td>)}<td className="row-actions"><button aria-label={`Edit row ${cards.indexOf(card) + 1}`} disabled={pendingCells.size > 0} title={card.side3Image ? "Edit card · picture attached" : "Edit card / add picture"} onClick={() => setEditing(card)}><Icon name="edit" size={16}/>{card.side3Image && <span className="picture-dot" aria-label="Picture attached"/>}</button><button aria-label={`Move row ${cards.indexOf(card) + 1} up`} disabled={cards[0]?.id === card.id} onClick={() => move(card, -1)}>↑</button><button aria-label={`Move row ${cards.indexOf(card) + 1} down`} disabled={cards.at(-1)?.id === card.id} onClick={() => move(card, 1)}>↓</button><button aria-label={`Delete row ${cards.indexOf(card) + 1}`} onClick={() => setConfirmDelete([card.id])}>×</button></td></tr>)}</tbody></table></div>
     {!cards.length && <div className="editor-empty"><p>Your deck is ready for its first words.</p><button onClick={add}>Add a row</button><button onClick={importRows}>Import vocabulary</button></div>}
     {filtered.length > limit && <button className="load-more" onClick={() => setLimit(n => n + 100)}>Show next 100 rows ({filtered.length.toLocaleString()} total)</button>}
     {cards.some(c => !c.japanese.trim() || !c.english.trim()) && <p className="muted editor-drafts">Draft rows are saved but not studied.</p>}
     </section>
+    {editing && <StudyCardForm key={editing.id} deck={deck} card={editing} close={() => setEditing(null)} saved={() => setEditing(null)}/>}
     {confirmDelete && <Modal title={`Delete ${confirmDelete.length} ${confirmDelete.length === 1 ? 'row' : 'rows'}?`} close={() => setConfirmDelete(null)}><p>This permanently removes the selected vocabulary.</p><div className="modal-actions"><button onClick={() => setConfirmDelete(null)}>Cancel</button><button className="danger" onClick={() => { write(async () => { await db.transaction('rw', db.cards, db.decks, async () => { await db.cards.bulkDelete(confirmDelete); const all = await db.cards.where('deckId').equals(deck.id).sortBy('sortOrder'); await db.cards.bulkPut(all.map((c, i) => ({ ...c, sortOrder: i }))); await db.decks.update(deck.id, { updatedAt: Date.now() }); }); setSelected(new Set()); setConfirmDelete(null); }); }}>Delete rows</button></div></Modal>}
   </>;
 }
@@ -312,11 +339,11 @@ function Editor({ deck, back, study, importRows, run }: { deck: Deck; back: () =
 function ImportModal({ decks, initial, close, run, done }: { decks: Deck[]; initial: string; close: () => void; run: Run; done: (n: number) => void }) {
   const [destination, setDestination] = useState(initial); const [newName, setNewName] = useState('');
   const [raw, setRaw] = useState(''); const [rows, setRows] = useState<string[][]>([]);
-  const [header, setHeader] = useState(false); const [mapping, setMapping] = useState([0, 1, 2, 3]);
+  const [header, setHeader] = useState(false); const [mapping, setMapping] = useState([0, 1, 2, 3, 4]);
   const [skip, setSkip] = useState(true); const [busy, setBusy] = useState(false); const [filename, setFilename] = useState('');
   const parse = (text: string) => { const parsed = parseTable(text); const detected = detectColumns(parsed); setRows(parsed); setHeader(detected.header); setMapping(detected.mapping); };
   const mapped = mapRows(rows, mapping, header);
-  const columns = Math.max(4, ...rows.slice(0, 100).map(r => r.length));
+  const columns = Math.max(5, ...rows.slice(0, 100).map(r => r.length));
   const mappingValid = mapping[0] >= 0 && mapping[1] >= 0 && new Set(mapping.filter(i => i >= 0)).size === mapping.filter(i => i >= 0).length;
   return <Modal title="Import vocabulary" close={busy ? () => {} : close}><div className="import-form">
     <p className="muted">Bring your words from Excel, Google Sheets, or Files.</p>
@@ -324,14 +351,14 @@ function ImportModal({ decks, initial, close, run, done }: { decks: Deck[]; init
     {!destination && <label>New deck name<input required placeholder="e.g. Everyday Japanese" value={newName} onChange={e => setNewName(e.target.value)}/></label>}
     <label className="file-picker">2. Choose a CSV or TSV file<input type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain" disabled={busy} onChange={e => { const file = e.target.files?.[0]; if (file) void run(async () => { const text = await file.text(); setRaw(text); setFilename(file.name); setRows([]); parse(text); }); }}/></label>
     {filename && <small className="muted">{filename}</small>}
-    <label>Or paste spreadsheet data<textarea className="paste-area" value={raw} onChange={e => { setRaw(e.target.value); setRows([]); setFilename(''); }} placeholder={'Japanese\tEnglish\tRomaji\tNotes\n統計\tStatistics\tToukei\tExample or reminder'}/></label>
+    <label>Or paste spreadsheet data<textarea className="paste-area" value={raw} onChange={e => { setRaw(e.target.value); setRows([]); setFilename(''); }} placeholder={'Japanese\tEnglish\tRomaji\tNotes\tSide 3\n統計\tStatistics\tToukei\tUsed in reports\t統計を調べます。'}/></label>
     <button disabled={!raw.trim() || busy} onClick={() => void run(async () => parse(raw))}>Preview vocabulary</button>
     {rows.length > 0 && <><hr/><h3>3. Review your import</h3><label className="check"><input type="checkbox" checked={header} onChange={e => setHeader(e.target.checked)}/>First row contains column headers</label>
-      <div className="mapping">{fields.map((f, i) => <label key={f}>{f[0].toUpperCase() + f.slice(1)}{i < 2 ? ' *' : ''}<select value={mapping[i]} onChange={e => setMapping(old => old.map((v, j) => j === i ? Number(e.target.value) : v))}>{i >= 2 && <option value={-1}>Not included</option>}{Array.from({ length: columns }, (_, n) => <option key={n} value={n}>Column {n + 1}{header && rows[0][n] ? ` · ${rows[0][n].slice(0, 25)}` : ''}</option>)}</select></label>)}</div>
+      <div className="mapping">{fields.map((f, i) => <label key={f}>{fieldLabel(f)}{i < 2 ? ' *' : ''}<select value={mapping[i]} onChange={e => { const column = Number(e.target.value); setMapping(old => old.map((value, index) => index === i ? column : index >= 2 && column >= 0 && value === column ? -1 : value)); }}>{i >= 2 && <option value={-1}>Not included</option>}{Array.from({ length: columns }, (_, n) => <option key={n} value={n}>Column {n + 1}{header && rows[0][n] ? ` · ${rows[0][n].slice(0, 25)}` : ''}</option>)}</select></label>)}</div>
       {!mappingValid && <p role="alert" className="danger-text">Choose a different column for each field.</p>}
-      <div className="preview-wrap"><table><thead><tr><th>Japanese</th><th>English</th><th>Romaji</th><th>Notes</th></tr></thead><tbody>{mapped.valid.slice(0, 5).map((r, i) => <tr key={i}><td lang="ja">{r.japanese}</td><td>{r.english}</td><td>{r.romaji}</td><td>{r.notes}</td></tr>)}</tbody></table></div>
+      <div className="preview-wrap"><table><thead><tr><th>Japanese</th><th>English</th><th>Romaji</th><th>Notes</th><th>Side 3</th></tr></thead><tbody>{mapped.valid.slice(0, 5).map((r, i) => <tr key={i}><td lang="ja">{r.japanese}</td><td>{r.english}</td><td>{r.romaji}</td><td>{r.notes}</td><td>{r.side3}</td></tr>)}</tbody></table></div>
       <p>{mapped.valid.length.toLocaleString()} valid cards{mapped.valid.length > 5 && ' · first 5 shown'}{mapped.invalid > 0 && ` · ${mapped.invalid.toLocaleString()} rows missing Japanese or English will be skipped`}</p>
-      <label>Duplicate entries<select value={skip ? 'skip' : 'keep'} onChange={e => setSkip(e.target.value === 'skip')}><option value="skip">Skip duplicates</option><option value="keep">Keep duplicates</option></select></label><small className="muted">Duplicates have the same Japanese, English, Romaji, and Notes, ignoring surrounding spaces.</small>
+      <label>Duplicate entries<select value={skip ? 'skip' : 'keep'} onChange={e => setSkip(e.target.value === 'skip')}><option value="skip">Skip duplicates</option><option value="keep">Keep duplicates</option></select></label><small className="muted">Duplicates have the same Japanese, English, Romaji, Notes, and Side 3, ignoring surrounding spaces.</small>
     </>}
     <div className="modal-actions"><button disabled={busy} onClick={close}>Cancel</button><button className="primary" disabled={!rows.length || !mapped.valid.length || !mappingValid || (!destination && !newName.trim()) || busy} onClick={() => { setBusy(true); void run(async () => { try { const n = await db.transaction('rw', db.decks, db.cards, async () => { const target = destination || (await createDeck(newName)).id; return appendCards(target, mapped.valid, skip); }); done(n); } finally { setBusy(false); } }); }}>{busy ? 'Importing…' : 'Confirm import'}</button></div>
   </div></Modal>;
@@ -339,7 +366,7 @@ function ImportModal({ decks, initial, close, run, done }: { decks: Deck[]; init
 
 function Study({ deck, decks, choose, settings, updateSettings, back, notify }: { deck: Deck | null; decks: Deck[]; choose: (d: Deck) => void; settings: Settings; updateSettings: (s: Partial<Settings>) => void; back: () => void; notify: (message: string) => void }) {
   const cards = useLiveQuery<Card[]>(() => deck ? db.cards.where('deckId').equals(deck.id).sortBy('sortOrder') : Promise.resolve([] as Card[]), [deck?.id]);
-  const [sequence, setSequence] = useState<Card[]>([]); const [index, setIndex] = useState(0); const [flipped, setFlipped] = useState(false);
+  const [sequence, setSequence] = useState<Card[]>([]); const [index, setIndex] = useState(0); const [side, setSide] = useState<CardSide>(0); const flipped = side === 1;
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const addButton = useRef<HTMLButtonElement>(null);
@@ -353,7 +380,7 @@ function Study({ deck, decks, choose, settings, updateSettings, back, notify }: 
     previousForm.current = form;
   }, [adding, editing]);
   const cardElement = useRef<HTMLButtonElement>(null);
-  useLayoutEffect(() => { if (cardElement.current) cardElement.current.scrollTop = 0; }, [sequence[index]?.id, flipped, settings.studyDirection]);
+  useLayoutEffect(() => { if (cardElement.current) cardElement.current.scrollTop = 0; }, [sequence[index]?.id, side, settings.studyDirection]);
   useEffect(() => {
     if (!optionsOpen) return;
     const dismiss = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); setOptionsOpen(false); optionsButton.current?.focus(); } };
@@ -365,7 +392,7 @@ function Study({ deck, decks, choose, settings, updateSettings, back, notify }: 
     const valid = cards.filter(card => card.japanese.trim() && card.english.trim());
     const reset = session.current?.deck !== deck?.id || session.current?.order !== settings.studyOrder;
     session.current = { deck: deck?.id, order: settings.studyOrder };
-    if (reset) { setSequence(settings.studyOrder === 'random' ? shuffle(valid) : valid); setIndex(0); setFlipped(false); return; }
+    if (reset) { setSequence(settings.studyOrder === 'random' ? shuffle(valid) : valid); setIndex(0); setSide(0); return; }
     const currentId = sequence[index]?.id;
     const byId = new Map(valid.map(card => [card.id, card]));
     const known = new Set(sequence.map(card => card.id));
@@ -373,13 +400,14 @@ function Study({ deck, decks, choose, settings, updateSettings, back, notify }: 
     setSequence(next);
     const position = currentId ? next.findIndex(card => card.id === currentId) : -1;
     setIndex(position >= 0 ? position : Math.min(index, next.length));
-    if (position < 0) setFlipped(false);
+    if (position < 0) setSide(0);
+    else if (side === 2 && !hasThirdSide(next[position])) setSide(1);
   }, [cards, settings.studyOrder, deck?.id]);
-  useLayoutEffect(() => setFlipped(false), [settings.studyDirection]);
-  const previous = () => { setIndex(i => Math.max(0, i - 1)); setFlipped(false); };
-  const next = () => { setIndex(i => Math.min(sequence.length, i + 1)); setFlipped(false); };
+  useLayoutEffect(() => setSide(0), [settings.studyDirection]);
+  const previous = () => { setIndex(i => Math.max(0, i - 1)); setSide(0); };
+  const next = () => { setIndex(i => Math.min(sequence.length, i + 1)); setSide(0); };
   const cardSwipe = useCardSwipe({
-    next, previous, flip: () => setFlipped(f => !f), canGoPrevious: index > 0,
+    next, previous, flip: () => setSide(s => nextCardSide(s, sequence[index])), canGoPrevious: index > 0,
     resetKey: `${deck?.id}:${index}:${settings.studyDirection}:${settings.studyOrder}:${optionsOpen}:${adding}:${editing?.id ?? ''}`,
   });
   const complete = sequence.length > 0 && index === sequence.length;
@@ -388,10 +416,10 @@ function Study({ deck, decks, choose, settings, updateSettings, back, notify }: 
     if (cardSwipe.motion.phase !== 'idle' || optionsOpen || adding || editing || e.altKey || e.ctrlKey || e.metaKey || target.closest('input,textarea,select,dialog,[contenteditable="true"]') || !sequence.length) return;
     if (e.code === 'Space' && target.closest('button:not(.flashcard)')) return;
     if (['Space', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
-    if (e.code === 'Space' && !complete) setFlipped(f => !f);
+    if (e.code === 'Space' && !complete) setSide(s => nextCardSide(s, sequence[index]));
     if (e.code === 'ArrowLeft') previous(); if (e.code === 'ArrowRight') next();
-  }; window.addEventListener('keydown', handler); return () => window.removeEventListener('keydown', handler); }, [sequence.length, complete, optionsOpen, adding, editing, cardSwipe.motion.phase]);
-  const restart = (random: boolean) => { if (random) { updateSettings({ studyOrder: 'random' }); setSequence(shuffle(sequence)); } setIndex(0); setFlipped(false); };
+  }; window.addEventListener('keydown', handler); return () => window.removeEventListener('keydown', handler); }, [sequence, index, complete, optionsOpen, adding, editing, cardSwipe.motion.phase]);
+  const restart = (random: boolean) => { if (random) { updateSettings({ studyOrder: 'random' }); setSequence(shuffle(sequence)); } setIndex(0); setSide(0); };
   if (!deck) return <><header className="compact-head"><div><p className="eyebrow">TAKE A MOMENT</p><h1>Ready when you are.</h1><p className="subtitle">Choose a deck to start studying.</p></div></header><div className="deck-picker">{decks.map(d => <button key={d.id} onClick={() => choose(d)}>{d.name}<Icon name="arrow"/></button>)}{!decks.length && <p>Create or import a deck in the Decks section first.</p>}</div></>;
   const current = sequence[index]; const face = current ? cardFace(current, settings.studyDirection, flipped, settings.showRomaji) : null;
   const preview = (card: Card | undefined, position: 'previous' | 'next') => {
@@ -408,7 +436,7 @@ function Study({ deck, decks, choose, settings, updateSettings, back, notify }: 
       <div className="study-menu">
         <button ref={optionsButton} className="icon-button study-menu-trigger" aria-label="Study options" title="Study options" aria-expanded={optionsOpen} aria-controls="study-preferences" onClick={() => setOptionsOpen(open => !open)}><Icon name="more"/></button>
         {optionsOpen && <div id="study-preferences" className="study-menu-panel" role="group" aria-label="Study preferences">
-          <button className="study-option" aria-label={`Study direction: ${settings.studyDirection === 'JE' ? 'Japanese to English' : 'English to Japanese'}`} aria-pressed={settings.studyDirection === 'EJ'} onClick={() => { setFlipped(false); updateSettings({ studyDirection: settings.studyDirection === 'JE' ? 'EJ' : 'JE' }); }}><strong>{settings.studyDirection === 'JE' ? 'J → E' : 'E → J'}</strong></button>
+          <button className="study-option" aria-label={`Study direction: ${settings.studyDirection === 'JE' ? 'Japanese to English' : 'English to Japanese'}`} aria-pressed={settings.studyDirection === 'EJ'} onClick={() => { setSide(0); updateSettings({ studyDirection: settings.studyDirection === 'JE' ? 'EJ' : 'JE' }); }}><strong>{settings.studyDirection === 'JE' ? 'J → E' : 'E → J'}</strong></button>
           <button className="study-option" aria-label={`Card order: ${settings.studyOrder === 'ordered' ? 'Ordered' : 'Random'}`} aria-pressed={settings.studyOrder === 'random'} onClick={() => updateSettings({ studyOrder: settings.studyOrder === 'ordered' ? 'random' : 'ordered' })}><strong>{settings.studyOrder === 'ordered' ? 'Ordered' : 'Random'}</strong></button>
           <button className="study-option" aria-label={`Romaji ${settings.showRomaji ? 'ON' : 'OFF'}`} aria-pressed={settings.showRomaji} title={settings.showRomaji ? 'Hide Romaji' : 'Show Romaji'} onClick={() => updateSettings({ showRomaji: !settings.showRomaji })}><strong className={settings.showRomaji ? undefined : 'study-romaji-off'}>Romaji</strong></button>
           {current && <button className="study-option study-edit" aria-haspopup="dialog" onClick={() => { setOptionsOpen(false); setEditing(current); }}><Icon name="edit"/><strong>Edit card</strong></button>}
@@ -420,7 +448,7 @@ function Study({ deck, decks, choose, settings, updateSettings, back, notify }: 
       <div ref={cardSwipe.containerRef} className="card-stage">
         <div ref={cardSwipe.trackRef} className="card-track" data-swipe-phase={cardSwipe.motion.phase} onTransitionEnd={cardSwipe.onTransitionEnd}>
           {preview(sequence[index - 1], 'previous')}
-          <button ref={cardElement} className="flashcard" aria-label={`Flashcard, ${flipped ? 'answer' : 'question'}, ${face?.japanese ? 'Japanese' : 'English'}. Tap to flip. Swipe left for next, right for previous.`} {...cardSwipe.handlers}><span className="card-word" lang={face?.japanese ? 'ja' : 'en'} style={{ fontSize: face?.japanese ? settings.japaneseFontSize : settings.englishFontSize }}>{face?.text}{face?.romaji && <span className="romaji" style={{ fontSize: settings.romajiFontSize }} lang="ja-Latn">{face.romaji}</span>}{face?.notes && <span className="card-notes" style={{ fontSize: Math.min(14, settings.romajiFontSize) }}>{face.notes}</span>}</span></button>
+          <button ref={cardElement} className="flashcard" aria-label={`Flashcard, ${side === 2 ? 'Side 3' : flipped ? 'answer' : 'question'}, ${side === 2 ? 'example' : face?.japanese ? 'Japanese' : 'English'}. Tap for next side. Swipe left for next, right for previous.`} {...cardSwipe.handlers}>{hasThirdSide(current) && <span className="card-side-label">Side {side + 1}</span>}{side === 2 ? <span className="card-third">{current.side3?.trim() && <span className="third-side-text">{current.side3}</span>}{current.side3Image && <img className="card-picture" src={current.side3Image} alt="Side 3 picture" draggable={false}/>}</span> : <span className="card-word" lang={face?.japanese ? 'ja' : 'en'} style={{ fontSize: face?.japanese ? settings.japaneseFontSize : settings.englishFontSize }}>{face?.text}{face?.romaji && <span className="romaji" style={{ fontSize: settings.romajiFontSize }} lang="ja-Latn">{face.romaji}</span>}{face?.notes && <span className="card-notes" style={{ fontSize: Math.min(14, settings.romajiFontSize) }}>{face.notes}</span>}</span>}</button>
           {preview(sequence[index + 1], 'next')}
         </div>
       </div>

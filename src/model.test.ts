@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import Dexie from 'dexie';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { appendCards, cardFace, createDeck, db, defaults, deleteDeck, detectColumns, duplicateDeck, exportBackup, FlashcardDB, mapRows, parseTable, restoreBackup, reorderDecks, shuffle, validateBackup } from './model';
+import { appendCards, cardFace, hasThirdSide, nextCardSide, createDeck, db, defaults, deleteDeck, detectColumns, duplicateDeck, exportBackup, FlashcardDB, mapRows, parseTable, restoreBackup, reorderDecks, shuffle, validateBackup } from './model';
 
 beforeEach(async () => { await db.cards.clear(); await db.decks.clear(); await db.settings.clear(); });
 afterAll(() => db.close());
@@ -25,7 +25,7 @@ describe('spreadsheet import', () => {
   it('maps optional notes, preserves quoted multiline text, and distinguishes notes when skipping duplicates', async () => {
     const rows = parseTable('Notes,English,Japanese,Romaji\n"Usage, example.\nSecond line.",Statistics,統計,Toukei');
     const detected = detectColumns(rows);
-    expect(detected.mapping).toEqual([2, 1, 3, 0]);
+    expect(detected.mapping).toEqual([2, 1, 3, 0, -1]);
     const result = mapRows(rows, detected.mapping, detected.header);
     expect(result.valid[0].notes).toBe('Usage, example.\nSecond line.');
     expect(mapRows(parseTable('統計\tStatistics\tToukei\tA reminder'), [0, 1, 2, 3], false).valid[0].notes).toBe('A reminder');
@@ -34,6 +34,18 @@ describe('spreadsheet import', () => {
     const backup = await exportBackup();
     await restoreBackup({ ...backup, cards: backup.cards.map(({ notes, ...card }) => card) });
     expect((await db.cards.toArray()).every(card => card.notes === '')).toBe(true);
+  });
+  it('imports optional Side 3 text with old, reordered, and numbered headers', async () => {
+    for (const text of ['Side 3,English,Japanese\n"統計を調べます。\nI check the statistics.",Statistics,統計', 'Japanese,English,Romaji,Notes,Side 3\n統計,Statistics,Toukei,Reminder,"統計を調べます。\nI check the statistics."', 'Side 1,Side 2,Side 3\n統計,Statistics,"統計を調べます。\nI check the statistics."']) {
+      const rows = parseTable(text), detected = detectColumns(rows);
+      expect(detected.header).toBe(true);
+      const result = mapRows(rows, detected.mapping, true);
+      expect(result.valid[0].side3).toBe('統計を調べます。\nI check the statistics.');
+    }
+    const deck = await createDeck('Examples');
+    const word = { japanese: '統計', english: 'Statistics', romaji: '' };
+    expect(await appendCards(deck.id, [word, { ...word, side3: '   ' }, { ...word, side3: 'Example' }, { ...word, side3: 'Another example' }], true)).toBe(3);
+    expect(mapRows(parseTable('統計\tStatistics\tToukei\tNote\tExample'), [0, 1, 2, 3, 4], false).valid[0].side3).toBe('Example');
   });
   it('reports missing required fields and rejects broken quoted CSV', () => {
     expect(mapRows(parseTable('統計,Statistics\n,Missing Japanese\n日本語,'), [0, 1, -1], false).invalid).toBe(2);
@@ -62,6 +74,21 @@ describe('study semantics', () => {
       expect(face.text).toBe(japanese ? '統計' : 'Statistics');
       expect(face.romaji).toBe(flipped && romaji ? 'Toukei' : '');
       expect(face.notes).toBe(flipped ? card.notes : '');
+    }
+  });
+  it('cycles through Side 3 only when text or a picture exists', () => {
+    for (const optional of [{}, { side3: '' }, { side3: '  \n ' }]) {
+      const two = { ...card, ...optional };
+      expect(hasThirdSide(two)).toBe(false);
+      expect(nextCardSide(0, two)).toBe(1);
+      expect(nextCardSide(1, two)).toBe(0);
+    }
+    for (const optional of [{ side3: 'Example' }, { side3Image: 'data:image/png;base64,YQ==' }]) {
+      const three = { ...card, ...optional };
+      expect(hasThirdSide(three)).toBe(true);
+      expect(nextCardSide(0, three)).toBe(1);
+      expect(nextCardSide(1, three)).toBe(2);
+      expect(nextCardSide(2, three)).toBe(0);
     }
   });
   it('shuffles a complete permutation, keeps input order intact, and handles empty/single decks', () => {
@@ -143,6 +170,22 @@ describe('database and backups', () => {
     await createDeck('Will be replaced');
     await restoreBackup(JSON.parse(JSON.stringify(backup)));
     expect(await exportBackup()).toEqual(backup);
+  });
+  it('preserves third-side text and local pictures in duplication and backups, accepting old cards', async () => {
+    const deck = await createDeck('Pictures');
+    const word = { japanese: '猫', english: 'Cat', romaji: 'Neko', side3: '猫がいます。', side3Image: 'data:image/png;base64,YQ==' };
+    await appendCards(deck.id, [word], false);
+    const copy = await duplicateDeck(deck);
+    expect(await db.cards.where('deckId').equals(copy.id).first()).toMatchObject(word);
+    const backup = await exportBackup();
+    await restoreBackup(JSON.parse(JSON.stringify(backup)));
+    expect(await exportBackup()).toEqual(backup);
+    for (const invalid of [{ side3: 42 }, { side3Image: 'https://example.com/image.jpg' }, { side3Image: 'data:image/svg+xml;base64,YQ==' }, { side3Image: 'data:image/png;base64,?' }]) {
+      await expect(restoreBackup({ ...backup, cards: [{ ...backup.cards[0], ...invalid }] })).rejects.toThrow('Invalid backup');
+      expect(await exportBackup()).toEqual(backup);
+    }
+    await restoreBackup({ ...backup, cards: backup.cards.map(({ side3, side3Image, ...card }) => card) });
+    expect((await db.cards.toArray()).every(card => !hasThirdSide(card))).toBe(true);
   });
   it('rejects invalid references, IDs, settings, and malformed backups without changing stored data', async () => {
     const deck = await createDeck('Keep me');

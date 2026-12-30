@@ -113,16 +113,16 @@ test.beforeEach(async ({ page }) => {
 });
 test.afterEach(async ({ page }) => { expect(browserErrors.get(page)).toEqual([]); });
 
-async function importVocabulary(page: Page) {
+async function importVocabulary(page: Page, text?: string) {
   await page.goto('/');
   await deckAction(page, 'Import vocabulary');
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('New deck name').fill('Everyday Japanese');
-  await dialog.getByLabel('Or paste spreadsheet data').fill('Japanese\tEnglish\tRomaji\n統計\tStatistics\tToukei\n傾向\tTrend\tKeikou\n取り組む\tTo tackle\tTorikumu');
+  await dialog.getByLabel('Or paste spreadsheet data').fill(text ?? 'Japanese\tEnglish\tRomaji\n統計\tStatistics\tToukei\n傾向\tTrend\tKeikou\n取り組む\tTo tackle\tTorikumu');
   await dialog.getByRole('button', { name: 'Preview vocabulary' }).click();
-  await expect(dialog.getByText('3 valid cards', { exact: true })).toBeVisible();
+  await expect(dialog.getByText(`${text ? text.trim().split('\n').length - 1 : 3} valid cards`, { exact: true })).toBeVisible();
   await dialog.getByRole('button', { name: 'Confirm import' }).click();
-  await expect(page.getByRole('status')).toHaveText('Imported 3 cards.');
+  await expect(page.getByRole('status')).toHaveText(`Imported ${text ? text.trim().split('\n').length - 1 : 3} cards.`);
 }
 
 test('Deck actions keeps creation and import in a dismissible menu', async ({ page }) => {
@@ -523,6 +523,7 @@ test('file import with manual mapping, CSV export, rename, search, and bulk dele
   await dialog.getByRole('combobox', { name: 'English *', exact: true }).selectOption('1');
   await dialog.getByRole('combobox', { name: 'Romaji', exact: true }).selectOption('3');
   await dialog.getByRole('combobox', { name: 'Notes', exact: true }).selectOption('4');
+  await expect(dialog.getByRole('combobox', { name: 'Side 3', exact: true })).toHaveValue('-1');
   await expect(dialog.getByText('2 valid cards', { exact: true })).toBeVisible();
   await dialog.getByRole('button', { name: 'Confirm import' }).click();
   await page.getByLabel('Options for File import').click();
@@ -804,6 +805,169 @@ test('the study add-card form cancels cleanly and saves to an empty deck offline
   await expect(page.getByLabel('english row 1', { exact: true })).toHaveValue('Words');
   await expect(page.getByLabel('japanese row 2', { exact: true })).toHaveCount(0);
   await context.setOffline(false);
+});
+
+test('optional third sides import, cycle in both directions, and skip blank sides', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await importVocabulary(page, 'Japanese\tEnglish\tRomaji\tNotes\tSide 3\n統計\tStatistics\tToukei\tA reminder\t統計を調べます。\n傾向\tTrend\tKeikou\t\t');
+  await page.locator('.deck-name').click();
+  await toggleStudyOption(page, 'Romaji OFF');
+  const card = page.locator('.flashcard');
+  for (const englishFirst of [false, true]) {
+    if (englishFirst) await toggleStudyOption(page, 'Study direction: Japanese to English');
+    await expect(card.locator('.card-side-label')).toHaveText('Side 1');
+    await expect(card.locator('.card-word')).toHaveText(englishFirst ? 'Statistics' : '統計');
+    await expect(card.locator('.romaji,.card-notes,.card-third')).toHaveCount(0);
+    await card.click();
+    await expect(card.locator('.card-side-label')).toHaveText('Side 2');
+    await expect(card.locator('.romaji')).toHaveText('Toukei');
+    await expect(card.locator('.card-notes')).toHaveText('A reminder');
+    await card.click();
+    await expect(card.locator('.card-side-label')).toHaveText('Side 3');
+    await expect(card.locator('.third-side-text')).toHaveText('統計を調べます。');
+    await expect(card.locator('.romaji,.card-notes,.card-word')).toHaveCount(0);
+    await expect(page.locator('.study-position')).toHaveText('1 / 2');
+    await page.screenshot({ path: `test-results/third-side-text-${test.info().project.name}.png` });
+    await card.click();
+    await expect(card.locator('.card-side-label')).toHaveText('Side 1');
+    await page.keyboard.press('Space'); await page.keyboard.press('Space');
+    await expect(card.locator('.card-side-label')).toHaveText('Side 3');
+    await cardGesture(page, [[300, 250], [100, 250]]);
+    await expect(page.locator('.study-position')).toHaveText('2 / 2');
+    await expect(card).toHaveAccessibleName(/Flashcard, question/);
+    await expect(card.locator('.card-side-label')).toHaveCount(0);
+    await card.click(); await card.click();
+    await expect(card).toHaveAccessibleName(/Flashcard, question/);
+    await cardGesture(page, [[100, 250], [300, 250]]);
+    await expect(card.locator('.card-side-label')).toHaveText('Side 1');
+  }
+  await card.click(); await card.click();
+  const options = page.getByRole('button', { name: 'Study options', exact: true });
+  await options.click(); await page.getByRole('button', { name: 'Edit card', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Side 3', { exact: true }).fill('Updated example');
+  await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await expect(card.locator('.third-side-text')).toHaveText('Updated example');
+  await expect(card.locator('.card-side-label')).toHaveText('Side 3');
+  await options.click(); await page.getByRole('button', { name: 'Edit card', exact: true }).click();
+  await dialog.getByLabel('Side 3', { exact: true }).fill('   ');
+  await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await expect(card.locator('.card-side-label,.card-third')).toHaveCount(0);
+  await expect(card).toHaveAccessibleName(/Flashcard, answer/);
+  await card.click();
+  await expect(card).toHaveAccessibleName(/Flashcard, question/);
+});
+
+test('third-side pictures save offline, cancel removals, and survive JSON backup and restore', async ({ page, context }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await importVocabulary(page);
+  await editDeck(page);
+  await page.getByRole('button', { name: 'Edit row 1', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.locator('summary').click();
+  const file = dialog.getByLabel('Side 3 picture', { exact: true });
+  await file.setInputFiles({ name: 'bad.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg/>') });
+  await expect(dialog.getByRole('alert')).toContainText('under 3 MB');
+  await file.setInputFiles({ name: 'bad.png', mimeType: 'image/png', buffer: Buffer.from('not a picture') });
+  await expect(dialog.getByRole('alert')).toContainText('could not be opened');
+  await file.setInputFiles({ name: 'large.png', mimeType: 'image/png', buffer: Buffer.alloc(3_000_001) });
+  await expect(dialog.getByRole('alert')).toContainText('under 3 MB');
+  await file.setInputFiles('public/icon-192.png');
+  await expect(dialog.getByAltText('Side 3 preview')).toBeVisible();
+  await dialog.getByLabel('Side 3', { exact: true }).fill('An example with a picture');
+  await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await page.reload();
+  await page.locator('.deck-name').click();
+  const card = page.locator('.flashcard');
+  await card.click(); await card.click();
+  await expect(card.getByAltText('Side 3 picture')).toBeVisible();
+  await expect.poll(() => card.locator('img').evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(192);
+  await expect(card.locator('.third-side-text')).toHaveText('An example with a picture');
+  for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }, { width: 320, height: 640 }]) {
+    await page.setViewportSize(viewport);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    expect((await card.locator('img').boundingBox())!.width).toBeLessThanOrEqual((await card.boundingBox())!.width);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: `test-results/third-side-picture-${test.info().project.name}.png` });
+  await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+  await context.setOffline(true);
+  const openEdit = async () => {
+    await page.getByRole('button', { name: 'Study options', exact: true }).click();
+    await page.getByRole('button', { name: 'Edit card', exact: true }).click();
+  };
+  await openEdit();
+  await dialog.getByRole('button', { name: 'Remove picture', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(card.locator('img')).toBeVisible();
+  await openEdit();
+  await dialog.getByLabel('Side 3', { exact: true }).fill('');
+  await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await expect(card.locator('.third-side-text')).toHaveCount(0);
+  await expect(card.locator('img')).toBeVisible();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download JSON backup' }).click();
+  const path = (await (await download).path())!;
+  const backup = JSON.parse(await readFile(path, 'utf-8'));
+  expect(backup.cards.find((card: { sortOrder: number }) => card.sortOrder === 0).side3Image).toMatch(/^data:image\/png;base64,/);
+  await page.getByRole('button', { name: 'Decks', exact: true }).click();
+  await page.locator('.deck-name').click();
+  await openEdit();
+  await dialog.getByRole('button', { name: 'Remove picture', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await card.click(); await card.click();
+  await expect(card).toHaveAccessibleName(/Flashcard, question/);
+  await expect(card.locator('img,.card-third')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByLabel('Restore JSON backup').setInputFiles(path);
+  await page.getByRole('button', { name: 'Replace and restore', exact: true }).click();
+  await expect(page.getByRole('status')).toHaveText('Backup restored.');
+  await page.reload();
+  await page.locator('.deck-name').click();
+  await card.click(); await card.click();
+  await expect(card.getByAltText('Side 3 picture')).toBeVisible();
+  await expect(card.locator('.card-side-label')).toHaveText('Side 3');
+  await context.setOffline(false);
+});
+
+test('third-side text pastes, searches, exports and reimports while pictures stay in backups', async ({ page }) => {
+  await importVocabulary(page);
+  await editDeck(page);
+  await page.getByLabel('japanese row 1', { exact: true }).evaluate(element => {
+    const data = new DataTransfer();
+    data.setData('text/plain', '統計\tStatistics\tToukei\tReminder\t統計を調べます。');
+    element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await expect(page.getByLabel('side3 row 1', { exact: true })).toHaveValue('統計を調べます。');
+  await page.getByLabel('Search vocabulary').fill('統計を調べ');
+  await expect(page.locator('.vocab-table tbody tr')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Edit row 1', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Side 3 picture', { exact: true }).setInputFiles('public/icon-192.png');
+  await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await page.getByRole('button', { name: 'Back to decks', exact: true }).click();
+  await page.getByLabel('Options for Everyday Japanese', { exact: true }).click();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export CSV', exact: true }).click();
+  const path = (await (await download).path())!;
+  const csv = await readFile(path, 'utf-8');
+  expect(csv).toContain('Japanese,English,Romaji,Notes,Side 3');
+  expect(csv).toContain('統計を調べます。'); expect(csv).not.toContain('data:image');
+  await expect(page.getByRole('status')).toHaveText('CSV includes text only. Use a JSON backup to keep pictures.');
+  await deckAction(page, 'Import vocabulary');
+  await dialog.getByLabel('New deck name').fill('Imported examples');
+  await dialog.getByLabel('2. Choose a CSV or TSV file').setInputFiles(path);
+  await expect(dialog.getByRole('combobox', { name: 'Side 3', exact: true })).toHaveValue('4');
+  await dialog.getByRole('button', { name: 'Confirm import', exact: true }).click();
+  await page.getByRole('button', { name: 'Imported examples', exact: true }).click();
+  const card = page.locator('.flashcard');
+  await card.click(); await card.click();
+  await expect(card.locator('.third-side-text')).toHaveText('統計を調べます。');
+  await expect(card.locator('img')).toHaveCount(0);
 });
 
 test('study editing updates the current card and preserves its answer and position', async ({ page }) => {

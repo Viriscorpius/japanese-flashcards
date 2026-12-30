@@ -2,7 +2,7 @@ import Dexie, { type Table } from 'dexie';
 import Papa from 'papaparse';
 
 export interface Deck { id: string; name: string; createdAt: number; updatedAt: number; sortOrder?: number }
-export interface Vocabulary { japanese: string; english: string; romaji: string; notes?: string }
+export interface Vocabulary { japanese: string; english: string; romaji: string; notes?: string; side3?: string; side3Image?: string }
 export interface Card extends Vocabulary { id: string; deckId: string; sortOrder: number; createdAt: number; updatedAt: number }
 export interface Settings {
   id: 'preferences'; studyDirection: 'JE' | 'EJ'; showRomaji: boolean;
@@ -57,7 +57,7 @@ export async function duplicateDeck(deck: Deck) {
     return copy;
   });
 }
-export const fingerprint = (v: Vocabulary) => JSON.stringify([v.japanese.trim(), v.english.trim(), v.romaji.trim(), (v.notes ?? '').trim()]);
+export const fingerprint = (v: Vocabulary) => JSON.stringify([v.japanese.trim(), v.english.trim(), v.romaji.trim(), (v.notes ?? '').trim(), (v.side3 ?? '').trim(), v.side3Image ?? '']);
 export async function appendCards(deckId: string, rows: Vocabulary[], skipDuplicates: boolean) {
   return db.transaction('rw', db.decks, db.cards, async () => {
     if (!await db.decks.get(deckId)) throw new Error('This deck no longer exists.');
@@ -89,16 +89,16 @@ export function parseTable(text: string): string[][] {
 }
 export function detectColumns(rows: string[][]) {
   const first = rows[0]?.map(x => x.trim().toLowerCase()) || [];
-  const aliases = [['japanese', '日本語'], ['english', '英語'], ['romaji', 'rōmaji', 'ローマ字'], ['notes', 'note', 'メモ', 'ノート', '備考']];
+  const aliases = [['japanese', '日本語', 'side 1', 'side1'], ['english', '英語', 'side 2', 'side2'], ['romaji', 'rōmaji', 'ローマ字'], ['notes', 'note', 'メモ', 'ノート', '備考'], ['side 3', 'side3', 'example', 'example sentence']];
   const mapped = aliases.map(a => first.findIndex(x => a.includes(x)));
   const header = mapped[0] >= 0 && mapped[1] >= 0;
-  return { header, mapping: header ? mapped : [0, 1, 2, (rows[0]?.length || 0) > 3 ? 3 : -1] };
+  return { header, mapping: header ? mapped : [0, 1, 2, (rows[0]?.length || 0) > 3 ? 3 : -1, (rows[0]?.length || 0) > 4 ? 4 : -1] };
 }
 export function mapRows(rows: string[][], mapping: number[], header: boolean) {
   const valid: Vocabulary[] = []; let invalid = 0;
   rows.slice(header ? 1 : 0).forEach(row => {
-    const [japanese, english, romaji, notes] = [0, 1, 2, 3].map(column => (row[mapping[column] ?? -1] || '').trim());
-    if (!japanese || !english) invalid++; else valid.push({ japanese, english, romaji, notes });
+    const [japanese, english, romaji, notes, side3] = [0, 1, 2, 3, 4].map(column => (row[mapping[column] ?? -1] || '').trim());
+    if (!japanese || !english) invalid++; else valid.push({ japanese, english, romaji, notes, ...(side3 ? { side3 } : {}) });
   }); return { valid, invalid };
 }
 export function shuffle<T>(items: T[], random = Math.random): T[] {
@@ -106,6 +106,10 @@ export function shuffle<T>(items: T[], random = Math.random): T[] {
   for (let i = result.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [result[i], result[j]] = [result[j], result[i]]; }
   return result;
 }
+export type CardSide = 0 | 1 | 2;
+export const hasThirdSide = (card: Vocabulary | undefined) => !!(card?.side3?.trim() || card?.side3Image);
+export const nextCardSide = (side: CardSide, card: Vocabulary | undefined): CardSide => side === 0 ? 1 : side === 1 && hasThirdSide(card) ? 2 : 0;
+export const validCardImage = (value: string) => value === '' || (value.length <= 4_200_000 && /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/.test(value));
 export function cardFace(card: Vocabulary, direction: Settings['studyDirection'], flipped: boolean, showRomaji: boolean) {
   const japanese = (direction === 'JE') !== flipped;
   return { japanese, text: japanese ? card.japanese : card.english, romaji: flipped && showRomaji ? card.romaji : '', notes: flipped ? card.notes || '' : '' };
@@ -127,6 +131,8 @@ export function validateBackup(value: unknown): Backup {
   for (const c of b.cards) {
     if (!c || !str(c.id) || !c.id || cardIds.has(c.id) || !ids.has(c.deckId) || !str(c.japanese) || !str(c.english) || !str(c.romaji) || !Number.isInteger(c.sortOrder) || c.sortOrder < 0 || !time(c.createdAt) || !time(c.updatedAt)) return fail();
     if (c.notes !== undefined && !str(c.notes)) return fail();
+    if (c.side3 !== undefined && !str(c.side3)) return fail();
+    if (c.side3Image !== undefined && (!str(c.side3Image) || !validCardImage(c.side3Image))) return fail();
     cardIds.add(c.id);
   }
   if (b.settings.length !== 1) return fail();
@@ -154,6 +160,6 @@ export function download(name: string, content: string, type: string) {
 }
 export async function exportDeck(deck: Deck) {
   const cards = (await db.cards.where('deckId').equals(deck.id).sortBy('sortOrder'));
-  const csv = Papa.unparse({ fields: ['Japanese', 'English', 'Romaji', 'Notes'], data: cards.map(c => [c.japanese, c.english, c.romaji, c.notes ?? '']) });
+  const csv = Papa.unparse({ fields: ['Japanese', 'English', 'Romaji', 'Notes', 'Side 3'], data: cards.map(c => [c.japanese, c.english, c.romaji, c.notes ?? '', c.side3 ?? '']) });
   download(`${deck.name.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_')}.csv`, '\uFEFF' + csv, 'text/csv;charset=utf-8');
 }
